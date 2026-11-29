@@ -4,6 +4,8 @@
 
 From moving the 32 in-house MCP servers off their copied conventions onto nlink-jp/mcptool (organization ADR-031) and the independent passes before each release.
 
+- **mcp-server-design** (ja + en): the entries on structured errors, fd-level stdout isolation, required-argument type assertions and work that outlives a call now say what nlink-jp/mcptool holds (`mcptool.Error`, `serve.GuardStdout`, typed decoding, `serve.Run` and `mcptool/job`); the principles stand.
+- **testing** (ja + en): the MCP E2E harness entry says an nlink-jp server is opened with nlink-jp/mcp's `client` or mcptool's `tooltest`, never with a hand-written handshake.
 - **mcp-server-design** (ja + en): "port a proven skeleton" becomes "build on the shared module — do not port a skeleton", with what a move easily misses: hold the signals until child resources are cleaned up (`serve.Run` releases them once `Serve` returns), stop background jobs at the signal, recover in goroutines a job starts, set `ShutdownGrace` above a cleanup bound, compare answers down to how values are written (UTC times), keep the caller's mistakes (ENOTDIR) apart from I/O failures, read the code constants from source to hold the error table, and compare before and after with mcpsnap.
 
 ## 2026-11-28 (a check that the MCP handshake stays inside the protocol module)

@@ -101,6 +101,8 @@ mcpOut := os.NewFile(uintptr(saved), "mcp-stdout") // transport writes here
 
 - ログは `os.Stderr` へ（付け替え後は `fmt.Println` も stderr に落ちて無害）。
 - 子プロセス方式（外部エンジンを子プロセス駆動）ではこの問題は出ない。埋め込み方式特有。
+- nlink-jp では ② を mcptool の `serve.GuardStdout` が受け持つ（自前で書かない）。fd 1 そのものを
+  付け替えるので、同じプロセスの中で `os.Stdout` を差し替える試験は使えない — 子プロセスで試す。
 - 検証はダミー stdio クライアントによる実エンジン E2E が必須（testing.md 参照）。
   汚染の兆候はレスポンスストリーム中の空行/非 JSON 行。
 
@@ -444,10 +446,10 @@ README に既知の不具合として書いた。
 - `isError: true` + 単一 text content の中身を構造化 JSON にする:
   `code`（安定 slug: `"path_not_allowed"` 等）/ `message`（人間可読）/
   `details`（マシン可読の文脈: `{"requested": "bash", "supported": ["python"]}` 等）。
-- Go 実装: toolerr パッケージに Error 型 + Code 定数群を集約し、`Is(target) bool` を
-  Code 比較で実装して `errors.Is` 互換を保つ。sentinel は package-level 変数。
-  server 側は `errors.As` → JSON marshal → text content、非構造化エラーは
-  `err.Error()` フォールバック。
+- Go 実装（nlink-jp）: nlink-jp/mcptool の `mcptool.Error` を返す（`NewError`・`Errorf`・
+  `With`・`WithDetails`。`errors.Is` はコードで比べる）。リポに置くのはコードの定数だけで、
+  誤りの型は写さない（組織 ADR-031。11 本の写しが互いにずれた）。コードを持たない error と
+  書き出せない結果は `internal_error` になるので、呼び手が直せる失敗には必ずコードを付ける。
 - 新しい code の追加は互換変更だが、**既存 code の rename は breaking change**。
 
 ### クライアントは inputSchema.enum を事前検証する — サーバー側検証は残す
@@ -755,6 +757,8 @@ redundant なリンクをチャット応答に書き込むようになった（�
 `s, ok := v.(string)` の両方）。ゼロ値が破壊的になる引数では、欠落・型不正・意図的な空を
 区別する。そして**解析経路を 1 本にする** — 単発形式は「1 要素の一括形式」として同じ関数を
 通す。2 つの実装が一致し続けることを目視で保つのは失敗する。
+MCP のツールでは mcptool が引数を型で読み、必須の欠けを `missing_argument` で断るので、この穴は
+ハンドラまで届かない。残るのは、自前で map を読む場所（エージェント自身のツール、設定の読み取りなど）である。
 
 ### 応答バジェットは、フィールドを 1 つずつ挙げても閉じない — つまみの無い値には汎用の安全網を置く
 
@@ -1188,6 +1192,7 @@ MCP サーバーは生涯（数日）に 1 つのエンジンを作るので、4
 - 働き手は、待ち行列から取った直後に ctx を確かめ、取り消されていれば始めない。
 - 取り消しで終わったジョブは、失敗ではなく「取り消された（サーバが終わった）」と記録する。
 - 試験は、ジョブが動いている間に入力を閉じる・信号を送る場合に、資源を放す前に待つことと、時間切れでは放さないことを、それぞれ確かめる。
+- nlink-jp では、この順序を mcptool の `serve.Run`（`Background`・`DrainTimeout`・`AfterDrain`）と `mcptool/job`（取り出した直後の確認、`Cancelled` の記録）が受け持つ。そのうえで、子の資源を持つサーバはシグナルを後片づけまで持ち、ジョブは信号の時点で止める（「新規 Go MCP サーバーは共通モジュールに載せる」の見落とし）。
 
 ### 呼び出しの ctx に、呼び出しより長く生きるものを結び付けない — 起こしたプロセスも、送った後の片づけも
 

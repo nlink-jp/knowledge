@@ -94,6 +94,10 @@
 **適用方法:**
 - テストから子プロセスを spawn して stdin/stdout で JSON-RPC を打つ Harness
   （`Start / Call / Notify / CallTool / Close`）を実装する。
+- nlink-jp では握手も行も自分で書かない（組織 ADR-030 §6）。バイナリを開く e2e は nlink-jp/mcp の
+  `client` で、プロセスの中の試験は mcptool の `tooltest`（`Open`・`Call`・`ToolError`・
+  `ProbeMatrix`・`SchemaContract`）で、本物の `Register` で組んだサーバを開く。行を自分で書いて
+  よいのは、どのクライアントも送らない壊れた行を送る試験の代役だけで、ADR-030 §6 に名を挙げる。
 - `//go:build e2e` タグで通常の `go test ./...` から隔離。コンテナ等の実環境を要求する
   テストは env var で skip 制御。
 - 最低限のシナリオ: lifecycle / errors / timeout / 連続ワークスペース分離。

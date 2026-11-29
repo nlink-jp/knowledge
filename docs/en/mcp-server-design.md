@@ -113,6 +113,9 @@ mcpOut := os.NewFile(uintptr(saved), "mcp-stdout") // transport writes here
   stderr).
 - Child-process architectures (driving external engines as subprocesses) don't
   have this problem — it's specific to in-process embedding.
+- In nlink-jp, mcptool's `serve.GuardStdout` does ② (do not write it yourself). It repoints
+  fd 1 itself, so a test that swaps `os.Stdout` inside the same process cannot be used —
+  test in a child process.
 - Verification requires a dummy-stdio-client E2E against the real engine (see
   testing.md). Contamination shows as blank/non-JSON lines in the response
   stream.
@@ -516,10 +519,11 @@ prompts and implementations fragile.
   `code` (stable slug: `"path_not_allowed"` …) / `message` (human-readable) /
   `details` (machine-readable context:
   `{"requested": "bash", "supported": ["python"]}`).
-- Go shape: a toolerr package with an Error type + Code constants, `Is(target)`
-  comparing Codes to keep `errors.Is` compatibility, package-level sentinels;
-  the server does `errors.As` → JSON marshal → text content, with an
-  `err.Error()` fallback for unstructured errors.
+- Go shape (nlink-jp): return nlink-jp/mcptool's `mcptool.Error` (`NewError`, `Errorf`,
+  `With`, `WithDetails`; `errors.Is` compares codes). A repository keeps only its code
+  constants and copies no error type (organization ADR-031 — 11 copies drifted apart). An
+  error with no code and a result that cannot be encoded become `internal_error`, so give
+  every failure the caller can fix a code.
 - Adding new codes is compatible; **renaming existing codes is a breaking
   change**.
 
@@ -867,7 +871,10 @@ them tends to carry the check.
 `v, ok := m[k]` and `s, ok := v.(string)`). Where a zero value is destructive, distinguish
 missing, wrong-typed, and deliberately empty. Then reduce it to **one parse path** — treat the
 single form as the batch of one and run it through the same function. Keeping two
-implementations in agreement by inspection fails.
+implementations in agreement by inspection fails. In an MCP tool, mcptool decodes the
+arguments into a typed struct and refuses a missing required one as `missing_argument`, so
+this hole does not reach the handler; it remains wherever code reads a map itself (an agent's
+own tools, config readers).
 
 ### Naming fields one at a time does not close a response budget — give the values with no knob a generic backstop
 
@@ -1359,6 +1366,7 @@ The `abs_path` and sha256 returned earlier now pointed at another document.
 - The worker checks the ctx right after taking a job from the queue and does not start it if cancelled.
 - A job ended by a cancellation is recorded as cancelled (the server shut down), not as failed.
 - Test both: closing input or sending a signal while a job runs waits before freeing, and a timed-out wait does not free.
+- In nlink-jp, mcptool's `serve.Run` (`Background`, `DrainTimeout`, `AfterDrain`) and `mcptool/job` (the check right after dequeuing, recording `Cancelled`) hold this order. On top of that, a server owning child resources holds the signals until they are cleaned up, and stops its jobs at the signal (what a move misses, under "Build new Go MCP servers on the shared module").
 
 ### Do not tie what outlives a call to the call's ctx — neither a process it starts nor the cleanup of a request already sent
 

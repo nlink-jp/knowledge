@@ -108,6 +108,11 @@ are all verifiable with fixed JSON-RPC.
 **How to apply:**
 - Implement a harness that spawns the server as a child process and speaks
   JSON-RPC over stdin/stdout (`Start / Call / Notify / CallTool / Close`).
+- In nlink-jp, write neither the handshake nor the lines yourself (organization ADR-030
+  §6). An e2e that opens the binary uses nlink-jp/mcp's `client`; an in-process test opens
+  the server built with the real `Register` through mcptool's `tooltest` (`Open`, `Call`,
+  `ToolError`, `ProbeMatrix`, `SchemaContract`). Only a stand-in that must send a broken line
+  no client sends writes lines itself, and ADR-030 §6 names it.
 - Isolate behind a `//go:build e2e` tag; gate container-requiring tests with an
   env var.
 - Minimum scenarios: lifecycle / errors / timeout / sequential workspace
