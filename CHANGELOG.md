@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29 (the MCP servers moved onto the tool-conventions module)
+
+From moving the 32 in-house MCP servers off their copied conventions onto nlink-jp/mcptool (organization ADR-031) and the independent passes before each release.
+
+- **mcp-server-design** (ja + en): "port a proven skeleton" becomes "build on the shared module — do not port a skeleton", with what a move easily misses: hold the signals until child resources are cleaned up (`serve.Run` releases them once `Serve` returns), stop background jobs at the signal, recover in goroutines a job starts, set `ShutdownGrace` above a cleanup bound, compare answers down to how values are written (UTC times), keep the caller's mistakes (ENOTDIR) apart from I/O failures, read the code constants from source to hold the error table, and compare before and after with mcpsnap.
+
 ## 2026-11-28 (a check that the MCP handshake stays inside the protocol module)
 
 From adding the organization check that every MCP server, client and relay is on the shared protocol module and spells the handshake nowhere else.

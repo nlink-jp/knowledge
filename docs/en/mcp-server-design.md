@@ -1121,35 +1121,63 @@ from a handful of measurements writes upstream's failure into the design as a "s
 
 ## Server implementation structure
 
-### Port a proven skeleton for new Go MCP servers
+### Build new Go MCP servers on the shared module — do not port a skeleton
 
-**Symptom:** Transport / JSON-RPC / protocol routing / error types are generic
-parts independent of the service; writing them from scratch each time wastes
-effort and varies quality.
+**Symptom:** Transport, JSON-RPC, routing, the error type, argument decoding and job
+management were copied from a proven sibling (organization ADR-021 §10, "transplant").
+Measured after the protocol layer moved into nlink-jp/mcp (ADR-030), the copies had only
+moved one layer up. Argument decoding had 17 or more copies, and 22 servers fixed the same
+hole separately: encoding/json matches names case-insensitively. Job management had 6
+copies sharing the same defects: a cancellation recorded as a failure (5 or more), a panic in
+a job ending the whole server (5), and a panic's stack sent to the client in the error
+message. Some copies answered I/O failures as `invalid_arguments`, which a caller reads as
+its own mistake.
 
-**How to apply:** Keep a four-package skeleton and port it at scaffold time:
-- `internal/transport/` — stdio: `bufio.Scanner` (large buffer) + `json.Encoder`
-  + mutex-serialised writes
-- `internal/jsonrpc/` — JSON-RPC 2.0 types + standard code constants
-- `internal/mcpserver/` — protocol routing + `RegisterTool` API + structured
-  error output
-- `internal/toolerr/` — `{Code, Message, Details}` + `errors.Is` by code
+**Why:** Copies rot independently, and a fix found in one never reaches the others. With one
+place to fix, releasing the fix and raising the floor reaches every server.
 
-Porting means changing the import path, swapping sentinel code constants, and
-deleting unused features (e.g. RawResult). Only the tool-handler layer and the
-upstream client are new code.
+**How to apply:**
+- Build a new server on nlink-jp/mcptool (organization ADR-031): register with `mcptool.Add`
+  and `AddNoArgs`, return `mcptool.NewError`, serve with `serve.Run`, run background work on
+  `mcptool/job`, and take `work_dir` through `mcptool/workdir` (judged by pathguard,
+  ADR-022). The starting point is the one-tool example in mcptool's README and tests. What
+  stays in the repository is the tools, the code constants and the response bounds.
+- check-org refuses shipped code outside mcptool that calls nlink-jp/mcp's `server.New`, so
+  there is no place left for a copy.
 
-**Path judgement is not part of the skeleton.** `work_dir` resolution and
-validation and the floor's list used to be ported as `internal/mcp/workdir`;
-nine copies drifted apart with the same defects in each. Depend on
-`nlink-jp/pathguard` instead (organization ADR-022).
+**What a move easily misses (each happened in the 32-server move of 2026-11):**
+- **A server that owns child resources holds the signals until they are cleaned up.**
+  `serve.Run` releases the signals once `Serve` returns, so that a second Ctrl+C can end the
+  process. If an engine or container it started is cleaned up in a defer after `serve.Run`,
+  hold SIGINT and SIGTERM outside it. Otherwise a second signal during the drain ends the
+  process before the cleanup.
+- **Stop background jobs at the signal.** `serve.Run` stops the jobs only once `Serve`
+  returns, which a call in flight delays by up to the shutdown grace. Meanwhile a freed runner
+  takes a queued job and starts a resource only to remove it. `Stop` when the signal ctx ends.
+- **A goroutine started inside a job is out of reach of the job manager's recover.** If work
+  starts a goroutine per line or item, recover there and record the panic as that item's
+  failure (with the value clipped).
+- **If cleanup has a bound, set `ShutdownGrace` above it.** The 5 s default can cut
+  `podman rm -f` (bounded at 30 s) short.
+- **Compare the answer's shape with the old version down to how values are written, not just
+  the field names.** An answer that wrote times in UTC nearly became local time in the move:
+  same fields, same types, and tests that only used UTC times. Put times from another zone in
+  the tests.
+- **Separate I/O error codes the caller can fix from those it cannot.** A
+  `<work_dir>/<id>` that is a plain file (ENOTDIR) is the caller's wrong id, not
+  `workspace_failed` (which advises a retry).
+- **Hold the manual's error table with a test that reads the code constants from source.**
+  Every repository had codes it returned but did not list, and codes it declared but never
+  returned.
+- **Record what is visible from outside before and after the move, and compare** (mcpsnap).
+  Check that the only differences are the ones the ADR names.
 
-**Check, package by package, which sibling is the newest.** The tool closest in purpose was
-taken whole as the source of the port; its config loader turned out to be a generation old
-(silently ignoring unknown keys, with no search path and no report of the file it read), and
-only the independent design review noticed. Siblings get their skeleton updated at different
-times. Find with `git log` the sibling whose copy of each package was touched last, and take
-that one.
+**Check, package by package, which sibling is the newest** (for what the shared module does
+not hold and is still taken from a sibling). The tool closest in purpose was taken whole as
+the source of the port; its config loader turned out to be a generation old (silently
+ignoring unknown keys, with no search path and no report of the file it read), and only the
+independent design review noticed. Find with `git log` the sibling whose copy of each package
+was touched last, and take that one.
 
 ### Dual state (in-memory + disk) must mutate through a single layer
 
