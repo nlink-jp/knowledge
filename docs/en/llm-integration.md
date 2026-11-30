@@ -698,6 +698,23 @@ dies").
    operator-side permanent fix is
    `gcloud auth application-default set-quota-project <project>`.
 
+### Relaying a file to Vertex as `gs://` takes two bucket roles and serviceUsageConsumer for the caller — Vertex's service agent does the reading
+
+**What happened:** An agent runtime uploads large attachments to GCS and hands Vertex a `gs://` URI. To settle the roles the relay bucket needs, a service account holding only `roles/aiplatform.user` had roles added and removed one at a time (2026-11, a bucket in the same project). The upload checks whether the object exists (`storage.objects.get`) and writes it if not (`storage.objects.create`); it never deletes or overwrites.
+
+- Without `roles/storage.objectViewer` on the bucket, the existence check is refused. Without `roles/storage.objectCreator`, the write is refused. The two together give exactly the permissions needed (objectAdmin is not).
+- Without `roles/serviceusage.serviceUsageConsumer` on the project, the upload is refused on `serviceusage.services.use`. The storage client names the configured project as the billing project (x-goog-user-project) — a consequence of pinning the quota project, as in the entry above.
+- Vertex reads the `gs://` object with its own service agent, not with the caller's credentials. An object uploaded by a caller that cannot touch the bucket was still read by the generate call. For a bucket in the same project, the service agent needs no grant.
+
+**Why:** Assuming the caller does the reading leads to granting the caller broad read roles, or to suspecting the caller's roles when generation fails with 403. The caller needs three things — check, write, name the billing project — and a different principal reads.
+
+**How to apply:**
+1. Give the caller only objectCreator and objectViewer on the relay bucket, and serviceUsageConsumer on the project. Write down in the setup guide what each missing role refuses.
+2. A bucket in another project may need a read grant for Vertex's service agent. This was not measured — measure it before writing it.
+3. Publish a role list only after removing each role in turn and seeing that the refused operation matches the documentation.
+
+Source: an agent runtime's attachment relay (2026-11, measured).
+
 ### Cloud Logging's Logger probes the metadata server unless CommonResource is set — on a Mac, an intermittent 5–7 s silent block
 
 **What happened:** A macOS-only CLI using Vertex plus Cloud Logging

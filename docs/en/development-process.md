@@ -2106,3 +2106,16 @@ Origin: the release of the use-time skill compare in two agent runtimes (2026-11
 - In a design that changes structure (sequential to concurrent, in process to a child process, synchronous to asynchronous, one loop to a pipeline), list at design time what the old structure held without saying so. Give each row "same / fixed / accepted (why)" and how it is held. Look at waiting, cancellation, memory, descriptors, binding to state or roots, what is read (or written), permission checks, confinement, panics, goroutine lifetime.
 - Hold a row a later edit can bring back with a test of the code's shape, not of behaviour. Here, "opens do not wait" became a test that walks the syntax tree, counts open-like calls, and rejects any outside the fixed shapes and a list with reasons. Check that it fails on the shape that nearly shipped.
 - After the fixes, run one verification pass that asks only "is anything missing from the list?" and "is each row really held?", with its stopping rule (a serious finding goes back to design) fixed before it starts.
+
+### When sorting against a table of decisions, read each row's handling column as written — do not infer it from the kind column and the default rule
+
+**Symptom:** Merging two agent runtimes, every difference went into a settlement table with a kind (conflict, one side only, same) and a handling, under the default "on a conflict, one side wins". When the moved tests were sorted against the table, a row whose kind was conflict and whose handling was "apply both checks" was classified by the sorting sub-agent as "conflict, so the winning side wins", and the record took that as it came. The other side's check never went in. A later test, which turned each row into what must be present in the code, found it only as a missing field.
+
+**Why:** The default rule applies where a row says nothing; a row's decision overrides it. The kind column says why a decision was needed, not what was decided. Whoever does the sorting can derive an answer from the short column (kind) and the default, and never read the long column (handling).
+
+**How to apply:**
+- In the sorting instructions, require quoting each row's handling column before classifying it. Do not accept a classification without the quote.
+- When a result says "one side wins", reread that row's handling column yourself before accepting it.
+- Where the table can be compared by machine, list per row what must and must not be present and test the code against that. A miss in prose sorting is caught there.
+
+Source: reconciling tests while merging two agent runtimes (2026-11).

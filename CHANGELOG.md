@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 (merging two agent runtimes into one)
+
+From building nagent out of gem-agent and lagent: setting up its attachment relay, and reconciling the moved tests against the settlement table.
+
+- **llm-integration** (ja + en): relaying a file to Vertex as `gs://` takes objectCreator and objectViewer on the bucket and serviceUsageConsumer on the project for the caller, measured by removing each role in turn; Vertex reads the object with its own service agent, so a same-project bucket needs no grant for it (another project's bucket was not measured).
+- **development-process** (ja + en): when sorting against a table of decisions, read each row's handling column as written; the kind column and the default rule do not decide a row whose handling says otherwise. Require the quote in the instructions, reread any "one side wins", and test the code against the table where it can be compared by machine.
+
 ## 2026-11-30 (server text that wrote lines of its own into the runtime's)
 
 From lagent #3 and the reviews of its fix in gem-agent and lagent.
