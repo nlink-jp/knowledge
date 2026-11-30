@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 (a resident agent's children)
+
+From an agent runtime's resident worker, Phase 3 step 2: its measurements, the check on the machine, and two pre-release passes.
+
+- **containers-and-infra** (ja + en): a supervised child outlives its supervisor and leaves what it started (a SIGTERM'd one-shot child orphaned its shell command; MCP servers ended on stdin EOF) — record at spawn, stop groups only through their recorded leader (never your own), stop the record at the end of every run, record the run before starting the child and have the child watch `getppid()`. And: a TCC answer holds along a child chain (launchd job → child → sandboxed shell).
+- **testing** (ja + en): a test of a launchd-run tool must replace launchd — a CLI test signalled the worker installed on the developer's machine.
+
 ## 2026-11-30 (a scroll bar over a form that fitted)
 
 From gem-usage-lens-gui v0.3.1: a settings window sized to its form that drew a scroll bar on a Mac set to show scroll bars always.
