@@ -421,8 +421,25 @@ Source: measurements before designing an agent runtime's resident worker (2026-1
 - A program that runs unattended and touches protected places should, while someone is there, have the same binary list those places as a one-shot launchd job, so the dialogs are answered. Trying it from a terminal grants nothing to the program.
 - Give children a cap on one run anyway, for a dialog that still comes up.
 - `tccutil reset <service> <identifier>` cannot remove the answer (it does not accept a binary's identifier that is not an app bundle); `tccutil reset <service>` without one clears every app's answers for that service. Use a throwaway identifier for tests, and report the records left behind.
+- The answer holds along a child chain: with the access allowed for the program's identifier, the launchd job → a child it starts → a sandboxed shell that child starts read the protected folder with no new dialog (measured from a state where it was already allowed).
 
 Source: measurements before designing an agent runtime's resident worker (2026-11).
+
+### A supervised child outlives its supervisor, and leaves what it started — record at spawn, stop groups through their leader, and have the child watch its parent
+
+**Symptom:** an agent runtime's resident worker starts each task as a child process (the runtime's own one-shot mode). Measured on macOS (2026-11): the one-shot child had no SIGTERM handler and died at once on SIGTERM, and on SIGKILL; either way the MCP servers it had started (each in its own process group) ended when their stdin closed, but its shell command (`bash` in a session of its own) was orphaned and kept running. On SIGINT the child cancelled its turn, which kills the shell's group, and nothing was left. Signals to the child's process group never reach the shell, the MCP servers or hooks, which lead groups of their own. A command the shell put in the background (`server &`) outlives the shell too, and a worker killed between starting a child and recording it leaves a child nobody tracks.
+
+**Why:** a group signal reaches one group; children that call `setpgid`/`setsid` (as a hardened shell runner must, to keep the terminal out of reach) are not in it. Reparenting to launchd/init hides them from a walk of the supervisor's tree. macOS has no parent-death signal (`PR_SET_PDEATHSIG` is Linux only).
+
+**How to apply:**
+- Have the child take SIGTERM as the same cancel as an interrupt, so the normal stop path cleans up; keep SIGKILL for the backstop.
+- Record what the child starts — pid, process group and start time — the moment a shell command starts (from the spawn site, not by polling: a shell that backgrounds something and exits within the poll interval is never seen), and look at the whole tree on an interval for the rest. Keep a record while its process lives, and a group leader's while its group has a member.
+- Stop a group whole only through its recorded leader: while the leader is still that process (same start time), or after it has gone while the group still has a member — a group id is not reused while the group exists. Never signal the supervisor's own group. Signal everything else one by one, after checking its start time (`sysctl kern.proc.all` gives pid, ppid, pgid and start time without running `ps`).
+- Stop what is recorded at the end of every run, not only on stop or crash.
+- Record the run before starting the child, and have the child name itself (pid, start time) in the run's directory first thing; the next supervisor stops it from there. Have the child watch `getppid()` and stop itself when its parent has gone.
+- Treat the record as a backstop: something a server backgrounds between two looks can still escape.
+
+Source: the resident worker of an agent runtime, its measurements and two pre-release reviews (2026-11).
 
 ## Operations (logs, SSH, ports, config)
 

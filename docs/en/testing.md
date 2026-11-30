@@ -368,6 +368,16 @@ Origin: the characterization tests of an agent runtime (2026-11).
 - Before a release, also run the real toolchain: `GOTOOLCHAIN=go1.23.12 go vet ./... && GOTOOLCHAIN=go1.23.12 go test -race ./...` (this downloads that toolchain; measured on a Go 1.27.4 machine: 1.23.12 was fetched and every test passed).
 - Small types such as `slog.DiscardHandler` are easy to write yourself.
 
+### A test of a launchd-run tool must replace launchd — it reaches the job installed on the machine
+
+**Symptom:** a CLI test of a resident tool's ledger commands ran the real command code, which after each change "told the worker" through `launchctl kill SIGUSR1 gui/<uid>/<label>`. The tool's own worker was installed on the developer's machine, so every test run signalled that live process. The signal was harmless there (it rereads its state), which is why it went unnoticed until read in the code.
+
+**Why:** a launchd label is global to the user's domain. A test that sets `HOME` to a temporary directory isolates files, not the service the label names.
+
+**How to apply:** make the launchd client a seam the command reads (a function variable or an injected interface), and have every test that runs a control path replace it with a fake that registers nothing. Grep the tests for the real client's constructor. Tell any reviewer or agent not to run the tool's service commands on a machine where it is installed.
+
+Source: an agent runtime's worker commands (2026-11).
+
 ## Test design
 
 ### Mocks exercise the error path; nobody reads the sentence it produces
