@@ -2465,6 +2465,36 @@ becomes a refusal and a re-ask.
 - Budget a re-ask rate in the cost estimate and update it from measurements
   (22% in this run, six of them from the parent's wording).
 
+### Fold text someone else wrote to one line before it rides a line the runtime writes — a nonce tag does not stop a forged label line
+
+**Symptom:** An agent runtime put the first sentence of an MCP server's `instructions` into the
+"runtime facts" message the conversation opens with, as written. A sentence ended only at `". "`,
+and newlines were kept, so instructions with newlines became several lines of that message, and a
+server could write a forged catalog entry or a "runtime note". In its sibling runtime, a tool's
+description joined the auto-approval judge's input — labelled lines (`tool:`, `arguments:`,
+`operator instruction (this turn):` …) — newlines included. A forged operator-instruction line
+stood alone on the round where no real instruction joins (gem-agent, lagent, nagent, 2026-11).
+
+**Why:** A length cap bounds the length, not the shape. A nonce tag around the input does not help
+either: inside the tag the labels, the real lines and the forged ones are all the same data, and
+the reader tells the sections apart by the label at the start of a line. A newline is the one thing
+that lets someone else's text leave its own line and stand in the same shape as a line the runtime
+wrote.
+
+**How to apply:**
+- First list every place where someone else's text (an MCP server, its tool descriptions, a model's
+  answer after reading them) rides a line, list or labelled section the runtime assembles. One found
+  is a reason to look for the rest (here: the catalog, the `mcp_load` list, the `find_tools` list and
+  note, the judge's input, and what `/mcp` shows).
+- Fold before taking a first sentence and before any cap: runs of whitespace (newlines and U+2028
+  included) become one space; control (Cc) and format (Cf: zero-width, bidi overrides) runes are
+  dropped. Keep the function in one place and share it.
+- Say whose words the text is and quote it (`— the server says: "…"`), with escaping like `%q` so a
+  quote or `\` in it cannot close the quotation and go on. Put newlines, tabs, format runes, a quote
+  and a backslash in the test input, and check that a copy without the escaping fails.
+- This is a different layer from stripping terminal controls for display. A runtime that makes text
+  inert for its terminal still has to keep the shape of the lines its model reads.
+
 ## Documentation & licensing
 
 ### Never claim "fully offline" for tools running in an LLM session

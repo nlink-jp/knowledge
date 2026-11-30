@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (server text that wrote lines of its own into the runtime's)
+
+From lagent #3 and the reviews of its fix in gem-agent and lagent.
+
+- **llm-integration** (ja + en): fold text someone else wrote (an MCP server's instructions and tool descriptions, a model's answer after reading them) to one line before it rides a line, list or labelled section the runtime writes, and quote it as theirs with escaping. A length cap bounds length, not shape, and a nonce tag does not stop a forged label line inside it.
+
 ## 2026-11-30 (a lint gate that never looked at formatting)
 
 From finding gofmt drift in two agent runtimes whose `make check` had kept passing.
