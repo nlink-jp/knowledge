@@ -1254,6 +1254,30 @@ use did.
 - Write the tests with Japanese bodies. English-only tests pass the
   default tokenizer's defect through.
 
+### Opening SQLite "just to read" still creates files beside a WAL database — read someone else's database `immutable`, and hand the path over as a `file:` URI
+
+**Symptom:** A feature that reads the user's usage database for a diagnosis opened it with `mode=ro`. The
+database's bytes did not change, but for a database in WAL mode SQLite created a 32 KiB `-shm` and an empty
+`-wal` beside it, and they stayed after the connection closed (in a directory it could not write, the open
+failed with "readonly database"). The tests compared only the database file's bytes, and one path was tested
+on a rollback-journal database, so they passed. In the same tool the database path was handed to the driver
+as is — as a DSN — so a `?` in the path started the query parameters and the database was created somewhere
+else (gem-usage-lens's independent reviews, 2026-11).
+
+**Why:** a WAL reader also coordinates with writers through shared memory (`-shm`) and creates it when it is
+missing. `mode=ro` means "do not write the database", not "create nothing". And the driver's argument is a
+DSN — a URI, or a path whose part after `?` is settings — not a path.
+
+**How to apply:**
+- To read someone else's database leaving nothing behind: with no `-wal` (no writer, nothing uncheckpointed
+  to miss), open it `mode=ro&immutable=1`; with a `-wal`, the sidecars already exist and `mode=ro` creates
+  nothing new.
+- Test **the files added to the directory**, not only the database's bytes. Create the database in WAL mode,
+  check as a precondition that `-shm`/`-wal` are gone after closing it, then read. Make the test fail both
+  when `immutable` is removed and when it is always added (which misses the rows a live writer has in its WAL).
+- Hand the database path over as the string of `url.URL{Scheme: "file", Path: p}` after making it absolute.
+  Test with a directory name containing `?` and `#`.
+
 ### Call an operator who stepped away with a BEL — tmux drops OSC 9, and Terminal.app discards it silently
 
 **Symptom:** An agent's TUI sat at an approval prompt for minutes to hours. A BEL and an OSC 9 desktop

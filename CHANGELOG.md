@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (gem-usage-lens reading nagent)
+
+From gem-usage-lens v0.3.0: a diagnosis that reads the user's store, and the independent passes over it.
+
+- **config-and-io** (ja + en): a `mode=ro` SQLite connection still creates `-shm` and `-wal` beside a WAL database; read someone else's database `immutable` when there is no `-wal`, test the files added to the directory, and hand the path over as an escaped `file:` URI — a raw path is a DSN, cut at `?`.
+
 ## 2026-11-30 (a resident agent under launchd)
 
 From measuring launchd, sleep, the screen lock, TCC and the keychain on one Mac before designing an agent runtime's resident worker, and from two pre-release passes over its key-file setting.
