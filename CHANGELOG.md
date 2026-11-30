@@ -4,7 +4,7 @@
 
 From finding gofmt drift in two agent runtimes whose `make check` had kept passing.
 
-- **testing** (ja + en): golangci-lint v2 checks formatting only when gofmt is enabled under `formatters`, apart from `linters`; enable it, watch it report the existing drift before formatting, and count drift over tracked files only when a module cache sits inside the repository.
+- **testing** (ja + en): golangci-lint v2 checks formatting only when gofmt is enabled under `formatters`, apart from `linters`; enable it, watch it report the existing drift before formatting, and count drift over tracked files only when a module cache sits inside the repository. Where many repositories run no linter, put the gate in the organization's check over tracked files instead (3 of 92 Go repositories checked formatting; 20 held 49 drifted files).
 
 ## 2026-11-29 (the MCP servers moved onto the tool-conventions module)
 

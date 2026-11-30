@@ -241,6 +241,11 @@ at all.
 - With a Go module cache inside the repository (`.go/pkg/mod` and the like),
   `gofmt -l .` also lists the dependencies. Count only tracked files with
   `git ls-files '*.go' | xargs gofmt -l`.
+- Where many repositories run no linter, put the gate in the organization's
+  check rather than in each repository's lint: `gofmt -l` over each
+  repository's tracked `.go` files (testdata and vendor aside) sees every one,
+  linted or not. In nlink-jp, 3 of 92 Go repositories checked formatting, and
+  20 held 49 drifted files (`check-org.sh` check 21, 2026-11-30).
 
 ### An E2E script aimed at a fixture must refuse to run in your own repository even with an empty argument
 
