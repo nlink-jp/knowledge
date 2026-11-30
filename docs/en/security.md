@@ -2145,6 +2145,20 @@ Whether an agent runtime could move from macOS to Linux was measured. On macOS i
 
 Origin: a feasibility study for a Linux port of an agent runtime (2026-11). The port was declined.
 
+### Judge whether a place is protected by the enforcer's own rule, on the resolved real path
+
+**Symptom:** an agent runtime accepted a key file only "where the sandbox's read lane cannot read it". The first version judged by whether the path string contained a credential directory's name (`.ssh` and so on), while the sandbox profile denied those directories only under the home. An independent review found a `.ssh` outside the home, a `../` escape from the keys directory, and a keys directory that was a link into a dotfiles folder, and `cat` in the read lane printed the key in each. The review of the fix found a hard link (another name in a readable place) and that opening a FIFO hung the load.
+
+**Why:** a name that looks like a protected place is not proof the place is protected. The enforcer (Seatbelt here) matches the real path against a fixed anchor (the home). A check that uses another rule leaves the difference open.
+
+**How to apply:**
+- Judge by the enforcer's rule: a prefix match anchored where it anchors, not "contains anywhere".
+- Resolve every link and `..` before judging, and resolve the anchor (the home) too.
+- Open without following a link (`O_NOFOLLOW`) and without blocking (`O_NONBLOCK`), and check the type, owner, mode and number of names (hard links) on what was opened.
+- Test that the check and the enforcer agree by running the real profile; a test of the check function alone cannot see this gap.
+
+Source: two pre-release independent passes over an agent runtime's key-file setting (2026-11).
+
 ## Parsing and displaying untrusted data
 
 ### Make third-party text inert for a terminal once, over the whole result — not at each print site

@@ -388,6 +388,42 @@ becomes the lifetime of the daemon.
   Reference implementation:
   [task-clock](https://github.com/nlink-jp/task-clock)'s live-run registry.
 
+### Leave launchd only to keep a process running — its timers count awake time, fold what was missed, and space restarts from the previous start
+
+**Symptom:** before building a resident agent on launchd, how it treats a job was measured on one Mac (macOS 27.2, arm64, the logged-in user's domain; 2026-11).
+
+- `StartInterval` (60 s) does not count time asleep: it ran after 16 s before sleep plus 45 s after waking, not every 60 s of wall time.
+- `StartCalendarInterval` (every minute) ran the two minutes slept through once, on waking. How many were missed is not kept.
+- A `KeepAlive = true` job that kept crashing was restarted every 10.0 s exactly. Killed with `kill -9` after about 25 s of running, it was restarted within the same second: the 10-second interval counts from the previous start.
+- `KeepAlive = {SuccessfulExit = false}` did not restart exit code 0 and did restart 75. `bootout` delivered SIGTERM.
+- launchd gives only a few variables (`HOME`, `PATH`, `SHELL`, `TMPDIR`, `USER` and the like); `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin` (no Homebrew) and there is no `LANG`.
+- During the DarkWake at the start of a sleep (about 20 s) the resident job kept running and the every-minute job started.
+- Deleting the running binary's file and repointing a link (Homebrew's way of replacing it) left the process running, and the next start ran the new file. Overwriting the file in place killed it at once with `OS_REASON_CODESIGNING`.
+
+**Why:** launchd's timers run on awake time and coalesce to save power, and keep no record (the entry above). Restarting through `KeepAlive`, on the other hand, was reliable.
+
+**How to apply:**
+- A resident process that starts things at set times reads the wall clock itself instead of using launchd's timers, and records missed fires with a count and a reason (asleep, stopped, not running). Go's monotonic clock stops in sleep, so its gap from the wall clock detects sleep.
+- Keep "stopped" by ending with exit code 0 (`SuccessfulExit = false`), and end every other way (a SIGTERM from logout or `bootout` included) with a non-zero code so launchd restarts it. A process killed by force can still stay stopped if, once restarted, it reads that it was stopped and ends with 0.
+- The resident process sets `PATH` and the language for its children. If it reads them from the login shell, take a fixed list of names that hold no secrets: the plist is readable by anyone.
+- Wait a little after waking, so a short DarkWake does not start heavy work.
+- Name the link that does not change with the version (`/opt/homebrew/bin/<tool>`) in the plist.
+
+Source: measurements before designing an agent runtime's resident worker (2026-11).
+
+### Under launchd, touching a protected folder stops the call until someone answers — grant access under launchd while someone is there
+
+**Symptom:** a program run by launchd that listed a protected folder (Documents, Desktop) without permission brought up a consent dialog, and the read did not return until it was answered. Left unanswered it had not returned after 3 min 53 s (longer was not measured). "Don't Allow" made it return `operation not permitted`, and from then on it failed in 30 ms without a dialog. TCC's log showed the dialog was for the binary's signing identifier.
+
+**Why:** TCC asks about the responsible process, and a program launchd starts is its own. The same operation from a terminal is answered for the terminal app, which does not cover the program under launchd.
+
+**How to apply:**
+- A program that runs unattended and touches protected places should, while someone is there, have the same binary list those places as a one-shot launchd job, so the dialogs are answered. Trying it from a terminal grants nothing to the program.
+- Give children a cap on one run anyway, for a dialog that still comes up.
+- `tccutil reset <service> <identifier>` cannot remove the answer (it does not accept a binary's identifier that is not an app bundle); `tccutil reset <service>` without one clears every app's answers for that service. Use a throwaway identifier for tests, and report the records left behind.
+
+Source: measurements before designing an agent runtime's resident worker (2026-11).
+
 ## Operations (logs, SSH, ports, config)
 
 ### rsyslog's logrotate config is a separate package — without it, only some logs grow unbounded

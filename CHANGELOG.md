@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 (a resident agent under launchd)
+
+From measuring launchd, sleep, the screen lock, TCC and the keychain on one Mac before designing an agent runtime's resident worker, and from two pre-release passes over its key-file setting.
+
+- **containers-and-infra** (ja + en): leave launchd only to keep a process running — `StartInterval` counts awake time, `StartCalendarInterval` folds what was missed into one run, `KeepAlive` restarts 10 s after the previous start (at once after a long run), `SuccessfulExit = false` keeps exit 0 down, the environment has no Homebrew PATH and no LANG, jobs run during DarkWake, and a repointed link survives while an in-place overwrite is killed. And: under launchd a protected folder stops the call until someone answers (still waiting after nearly 4 minutes), the dialog is for the binary's identifier, and `tccutil` cannot remove one program's answer — grant access under launchd while someone is there.
+- **security** (ja + en): judge whether a place is protected by the enforcer's own rule on the resolved real path — a credential name anywhere in the path, a `../` escape, a linked directory, a hard link and a FIFO each defeated a key-file check that looked right; test the check against the real profile.
+
 ## 2026-11-30 (agent-report learning to read nagent)
 
 From agent-report v0.4.0: reading a third agent runtime's transcripts, and the three independent reviews before the release.
