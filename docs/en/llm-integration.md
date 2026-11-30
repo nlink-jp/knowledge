@@ -1973,6 +1973,17 @@ scales with document size:
 - Count an optional argument the way the receiver's parser reads it (default value, case, surrounding space). If the default differs by version, decide by the version in the record, and lean to the safe side when the version cannot be placed.
 - List the record kinds a program writes from every function that writes records. Check on real data, not only on synthetic fixtures, that unknown kinds come to 0.
 
+### In an agent transcript, check what "the key is absent" means across every version of the writer — tie the handling to the writer's record of the behaviour, not to the field's shape
+
+**Symptom:** A tool that summarises agent transcripts took a tool call with no `args` to be "a call whose arguments did not parse, refused without running", and stopped it from widening its response's kind. The first independent pre-release review had proposed this fix. The second review, of the fixed diff alone, found it wrong for older transcripts. One runtime had written the field that marks a parse failure since its early versions, but began refusing such calls only in a later version; before that it ran them on empty arguments (confirmed in the runtime's commit history and source). On top of that, every runtime's call type writes `args` with `omitempty`, so a call correctly given empty arguments also has no `args` (confirmed in the source of all three runtimes). "No `args`" folded three cases into one: empty arguments, a parse failure that ran, and a parse failure that was refused.
+
+**Why:** Transcripts outlive the version of their writer. A reader that infers behaviour from whether a field is present makes an inference that holds only for the writer's current version. Whether a field is present also changes with the writer's serialisation (`omitempty`).
+
+**How to apply:**
+- Do not infer what happened from a field's presence or shape. Change the handling only where a record shows the behaviour — here, the dedicated record written when the call is refused. An older transcript without that record then falls on the "it ran" side with no special case.
+- Check what an absent field means from the writer's type definition (`omitempty` or not) and from the history of the code that writes it (since when, and when its meaning changed), not from the current source alone.
+- Put a fix that a reviewer proposed through verification as a fixed diff too, and ask whether it holds for older transcripts and for the other runtimes.
+
 ### When an agent keeps results as evidence, put the copy route at the same approval tier as re-typing — a re-typed file cannot show where it came from, even with every value right
 
 **Symptom:** Asked to "save this as evidence", an agent re-typed the values it could see in context from a database MCP server's result into a file. A small result existed nowhere as a file, only in context. Even with a result over the size limit that had been spilled to the work directory (26.6 KB), lagent copied it in 0 of 10 valid runs. It re-typed it in 8, and in 6 of those values moved to another row's values or a row went missing. The other 2 saved nothing (measured, 2026-11, a sqlite-backed stub shaped like the BigQuery MCP server, real binaries run unattended). The cause was the approval tier. A shell `cp` is in the write lane and goes to a person; the file-writing tool is approved automatically inside the project. The one run that tried `cp` was refused because nobody was there to approve it.

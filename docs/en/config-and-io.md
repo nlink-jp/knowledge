@@ -257,6 +257,17 @@ check and the UTF-8 validity check, so the guess that keys on 8-bit bytes is nev
 - For the same reason, take an "all ASCII needs no conversion" shortcut only when the declared charset is
   ASCII-compatible (ISO-2022-JP and UTF-16 are not).
 
+### Go's `omitempty` drops an empty map too — to tell "not there for this kind" from "there but empty", use `omitzero`
+
+**Symptom:** A summary tool's report gained an item (a map) that only one kind of input has, tagged `omitempty` so the other kinds leave it out. For that kind with no records the map was empty, and the item vanished. In the same report, only an array item that always returns its rows stayed, so the shape was inconsistent. A reader takes the missing item for "this version of the tool has no such item". An independent pre-release review found it by running the tool against a state directory that did not exist (measured, 2026-11, Go 1.26).
+
+**Why:** `encoding/json`'s `omitempty` treats both a nil map and a zero-length map as empty and drops them. It cannot tell "not there for this kind" (nil) from "there but empty" (`{}`). `omitzero`, added in Go 1.24, drops only the zero value. A map's zero value is nil, so a non-nil empty map is written as `{}` (the Go documentation, and measured in the report above).
+
+**How to apply:**
+- For an item whose presence depends on the kind, leave it nil for the kinds that do not have it, build a non-nil map (even when empty) for the kind that does, and tag it `omitzero`. Check that the `go` version in go.mod is 1.24 or later.
+- Pin with a test that the item prints when empty: for the kind that has it, an empty input still puts the key in the JSON; for the other kinds the key is absent. Check that the test fails when `omitzero` is mutated back to `omitempty`.
+- A field a writer adds to a persisted record is a different matter: write it always, without `omitempty` (llm-integration, "Vertex's `totalTokenCount` is the sum of FOUR buckets — dropping `toolUsePromptTokenCount` breaks the checksum").
+
 ## Data retention
 
 ### A retention period is not a retention depth — ingestion lag eats into what you keep

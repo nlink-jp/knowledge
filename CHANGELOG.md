@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 (agent-report learning to read nagent)
+
+From agent-report v0.4.0: reading a third agent runtime's transcripts, and the three independent reviews before the release.
+
+- **config-and-io** (ja + en): Go's `omitempty` drops an empty map as well as a nil one, so an item meant to be absent only for other kinds vanished when empty; build a non-nil map for the kind that has it and tag it `omitzero` (Go 1.24+), and pin it with a test that fails when mutated back.
+- **llm-integration** (ja + en): in an agent transcript, an absent key can mean different things across the writer's versions and its `omitempty` serialisation (no `args` meant empty arguments, a parse failure that ran, or one that was refused); tie the handling to the record the writer writes for the behaviour, and verify a reviewer's proposed fix as a fixed diff too.
+
 ## 2026-11-30 (merging two agent runtimes into one)
 
 From building nagent out of gem-agent and lagent: setting up its attachment relay, and reconciling the moved tests against the settlement table.
