@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (a lint gate that never looked at formatting)
+
+From finding gofmt drift in two agent runtimes whose `make check` had kept passing.
+
+- **testing** (ja + en): golangci-lint v2 checks formatting only when gofmt is enabled under `formatters`, apart from `linters`; enable it, watch it report the existing drift before formatting, and count drift over tracked files only when a module cache sits inside the repository.
+
 ## 2026-11-29 (the MCP servers moved onto the tool-conventions module)
 
 From moving the 32 in-house MCP servers off their copied conventions onto nlink-jp/mcptool (organization ADR-031) and the independent passes before each release.

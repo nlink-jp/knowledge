@@ -188,6 +188,26 @@ Go のキャッシュを必ず無効にするとは限らない。「同じコ�
 - 同型の指摘が 1 件でも見えたら、その型で全ファイルを grep する。表示件数は下限で
   あって全数ではない。
 
+### golangci-lint v2 は gofmt を有効にしない限り整形を見ない — `formatters` に入れてゲートにする
+
+**事象:** `make check`（vet・golangci-lint・テスト）が通り続けていたリポジトリで、
+`gofmt -l .` がテストファイル 2 本を返した（import の順序と 1 行関数の展開）。
+移植先のリポジトリにも同じずれがそのまま写っていた（gem-agent / lagent、2026-11）。
+
+**なぜ:** golangci-lint v2 では gofmt・goimports などは linter ではなく formatter で、
+`linters:` とは別の `formatters: enable:` に書かない限り `golangci-lint run` は整形を一切
+報告しない。`version: "2"` の設定に errcheck の設定だけを書いた形では、整形のずれは
+どのゲートにも掛からない。
+
+**適用方法:**
+- `.golangci.yml` に `formatters: enable: [gofmt]` を置く。`golangci-lint run` が
+  「File is not properly formatted (gofmt)」で落ちるようになり、`make check` の門になる。
+- 有効にした直後、整形する**前**に一度走らせ、今あるずれを全部報告するのを見てから
+  直す（門が実際に掛かることの確認）。
+- 直すときはファイルを絶対パスで名指すか `go fmt ./...` を使う。`gofmt -w .` は使わない。
+- リポジトリ内に Go のモジュールキャッシュ（`.go/pkg/mod` など）があると `gofmt -l .` は
+  依存先まで拾う。数えるときは `git ls-files '*.go' | xargs gofmt -l` で追跡下だけを見る。
+
 ### フィクスチャ向け E2E スクリプトは、引数が空でも自分のリポジトリで走らない形にする
 
 **事象:** E2E スクリプトを unquoted heredoc（`<<EOF`）で生成したため、本文中の

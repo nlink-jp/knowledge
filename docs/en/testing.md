@@ -217,6 +217,31 @@ surfaced the "next" three — a whack-a-mole loop.
 - One finding of a shape is a reason to grep every file for that shape.
   The displayed count is a floor, not the total.
 
+### golangci-lint v2 does not check formatting unless gofmt is enabled — put it under `formatters` to make it a gate
+
+**Symptom:** A repository whose `make check` (vet, golangci-lint, tests) kept
+passing had two test files `gofmt -l .` would rewrite (import order, a one-line
+function). The repository ported from it carried the same drift verbatim
+(gem-agent / lagent, 2026-11).
+
+**Why:** In golangci-lint v2, gofmt, goimports and the like are formatters,
+not linters. Unless they are listed under `formatters: enable:`, separate from
+`linters:`, `golangci-lint run` reports nothing about formatting. A
+`version: "2"` config that only tunes errcheck puts formatting behind no gate
+at all.
+
+**How to apply:**
+- Put `formatters: enable: [gofmt]` in `.golangci.yml`. `golangci-lint run`
+  then fails with "File is not properly formatted (gofmt)", and `make check`
+  gates on it.
+- Right after enabling it, run it once **before** formatting and watch it
+  report the drift that is there now; that is the check that the gate holds.
+- When fixing, name the files by absolute path or use `go fmt ./...`; never
+  `gofmt -w .`.
+- With a Go module cache inside the repository (`.go/pkg/mod` and the like),
+  `gofmt -l .` also lists the dependencies. Count only tracked files with
+  `git ls-files '*.go' | xargs gofmt -l`.
+
 ### An E2E script aimed at a fixture must refuse to run in your own repository even with an empty argument
 
 **Symptom:** An E2E script was generated through an unquoted heredoc
