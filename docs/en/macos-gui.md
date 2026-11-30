@@ -1198,6 +1198,32 @@ broke three times in three different ways (instant-translate, 2026-09, measured 
   Measured **inside** its scroll view, resizing the window cannot feed back into the measurement.
 - Related: "Do not fix a view's size against today's content".
 
+### A grouped `Form` in a window sized to it can scroll by 0.25pt — disable scrolling, and test that it has no scroller
+
+**Symptom:** A menu-bar app's settings window (a SwiftUI `Window` with `.windowResizability(.contentSize)`,
+holding a `Form` with `.formStyle(.grouped)` and `.fixedSize(horizontal: false, vertical: true)`) showed a
+vertical scroll bar although all of its content was visible; the knob filled nearly the whole track. It went
+unnoticed on the development Mac and was found by the user on a Mac set to show scroll bars always (or the
+default with a mouse attached) (2026-11, gem-usage-lens-gui).
+
+**Why:** Measured in a window whose content runs under the title bar (`.fullSizeContentView`), as the real one
+does, SwiftUI sized the window as the form's 824pt plus the 32pt title bar = 856pt, while AppKit inset the
+form's scroll view by 32.25pt at the top. The visible height was 823.75pt, 0.25pt short of the content. With
+overlay scroll bars (the default) a scroller shows only while scrolling, so nothing appeared; with scroll bars
+always shown, one was drawn for that quarter point. Measured in a window without `.fullSizeContentView`, the
+inset is 0 and the form fits exactly — the measurement only reproduces the bug in the production window shape.
+
+**How to apply:**
+- When the window is fixed to its content's size (`.contentSize`), give the `Form` inside it
+  `.scrollDisabled(true)`. It states that the form needs no scrolling, and the 0.25pt falls inside the form's
+  bottom margin. A window taller than the screen then cannot show its bottom, so check it fits.
+- Do not tune it away with a point of extra padding: the mismatch can change between OS versions.
+- Test it by putting the `NSHostingView` in an `NSWindow` with `.fullSizeContentView`, sizing it to
+  `fittingSize`, and asserting that the `NSScrollView` inside has `hasVerticalScroller == false`. Whether a
+  scroller is drawn depends on the user's setting; whether the view has one does not.
+- On a Mac with overlay scroll bars this kind of problem is invisible. When checking a window's look, also set
+  System Settings' "Show scroll bars" to "Always".
+
 ### `.keyboardShortcut` matches modifiers exactly — bind one key once per form it arrives in
 
 **Symptom:** A panel got ⌘+ / ⌘− / ⌘0 (bigger, smaller, reset text). ⌘− and ⌘0 worked; ⌘+ bound as

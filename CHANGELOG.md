@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (a scroll bar over a form that fitted)
+
+From gem-usage-lens-gui v0.3.1: a settings window sized to its form that drew a scroll bar on a Mac set to show scroll bars always.
+
+- **macos-gui** (ja + en): in a window fixed to its content, a grouped `Form`'s scroll view is inset 32.25pt under a 32pt title bar, so it can scroll by a quarter point; disable scrolling, test that the scroll view has no vertical scroller in a `.fullSizeContentView` window, and look at windows with scroll bars set to always show.
+
 ## 2026-11-30 (gem-usage-lens reading nagent)
 
 From gem-usage-lens v0.3.0: a diagnosis that reads the user's store, and the independent passes over it.
