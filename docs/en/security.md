@@ -1581,6 +1581,19 @@ run's "decision" is not a person's.
   of the capped listing.
 - An old record with no origin can only count as interactive; say so in the documentation.
 
+### Do not let one digit answer a question whose "yes" writes — the text being typed into the input box becomes the answer
+
+**Symptom:** the operator can type their next message while the model works. When "Save this runbook?" (1) Do not save 2) Save) came up in the middle, after the 300 ms grace the keys being typed went to the question, and one "2" in the sentence chose Save (independent pass; read from the code). Making "Do not save" the default meant nothing against a key other than Enter.
+
+**Why:** answering with a digit assumes the operator saw the question before pressing it. A UI where a question can arrive mid-typing breaks that.
+
+**How to apply:**
+- A question whose "yes" writes, or grants a power, is answered only by choosing with the arrows and pressing Enter: no digit answers it, and its choices are not numbered (a number looks pressable). It opens on "no".
+- An ordinary question (which approach) can keep digit answers; make strict only the questions whose answer writes or grants.
+- In a plain line prompt, "type the number, press Enter" is already deliberate; an empty answer is "no".
+
+Origin: nagent v0.4.0's pre-release verification (2026-12).
+
 ## Sandboxing & path containment
 
 ### Bound an agent's shell with the kernel's cage, not with text rules — a declaration selects a cage, a rule can only escalate
@@ -2331,6 +2344,21 @@ write SGR and nothing else; notty writes nothing — measured).
   between writes, which is state, so it needs a lock: an interrupt handler and the turn write to
   stderr at once (confirmed with `-race`), and the `*os.File` it replaced was safe for that.
 
+### A terminal's wrap removes the mark at a line's start — to show outside text behind a mark, fold it yourself first and mark the continuations too
+
+**Symptom:** before asking the operator to save, a runbook's body the model wrote was shown with `│ ` on every line, so a fake "nagent's own line" in the body could be told apart. An independent pass padded a marked line to the terminal's edge with U+2800 (braille blank, which neither control-character removal nor one-line folding removes): the terminal wrapped it, and the second row started at column 0 without the mark, looking like the runtime's (measured). The description, unbounded, could do the same inside the summary right above the question.
+
+**Why:** the terminal's wrap makes a line break the writer never sees, and a mark at the start of a logical line marks only that.
+
+**How to apply:**
+- Fold every line holding outside text below the terminal's width (width-2 when the TUI wraps at width-1) before showing it. A marked line's continuations keep the mark; another line's start with a distinct continuation mark (`↪`, say). Never let the terminal wrap them.
+- Count widths the wider way a terminal may: an East-Asian-ambiguous character is drawn two cells wide on terminals set so. Never split a grapheme.
+- Choose a narrowest width and write that narrower terminals are not provided for (the marks alone fill the line).
+- Clip what decides nothing (a description); fold, never clip, what decides power (a command and its arguments, a directory) — a long padding would push the part that matters past the cut.
+- In tests, measure apart from the code under test (measuring with the same width function hides its faults); try narrow widths, wide and ambiguous characters, and that a marked body comes through whole.
+
+Origin: nagent v0.4.0's pre-release verification (2026-12).
+
 ### ffmpeg is an interpreter — pin every input's format, and keep what it writes and reads back out of every writable place but your own
 
 **Symptom:** Two MCP servers render media with ffmpeg over files in a caller-writable workspace (2026-09-22,
@@ -2702,3 +2730,19 @@ Two agent runtimes went through three releases in two days, each closing what an
 **How to apply:** write the four answers into a security proposal, with "do not fix" among its options, before the fix itself. Draw the line for every verifier and ask for findings outside it as one line each. When the answers say the gain is smaller than what the actor already holds, write the residual down and stop.
 
 Origin: gem-agent ADR-0122/ADR-0123 and lagent ADR-0052/ADR-0053 (2026-11).
+
+### Anyone who can read a file can hold a lock on it — bound the wait on a shared lock, and decide what each side does when it runs out
+
+**Symptom:** a resident worker and interactive sessions took `flock` on a runbook set's `.lock` to read and write it (shared to read, exclusive to write). An independent pass showed that a process inside a sandbox that denies writes can hold an exclusive lock on `.lock` opened read-only (measured). The wait had no bound, so the worker waited holding its own mutex, and its schedule, the cap on a run's time and its heartbeat all stopped (read from the code).
+
+**Why:** `flock` locks an open descriptor, however it was opened. Anyone who can read the file can hold its lock — often parties you cannot choose, such as a process a shell call left behind or an MCP server.
+
+**How to apply:**
+- Bound the wait (retry with `LOCK_NB`, give up after a few seconds), and decide each role's move when it runs out:
+  - a reader fails the load and keeps what it has;
+  - a writer writes nothing;
+  - a starter with nothing to keep, locked out, tries again on its own, spaced from the try that waited (spaced from the start, it waits twice in its first round).
+- Wait outside your own mutex: waiting inside it stops unrelated work too.
+- A bound breaks volumes without `flock` (ENOTSUP, ENOLCK, …) that read before. A reader reads unlocked on any failure but the bound running out; a writer never writes without the lock.
+
+Origin: nagent v0.4.0's pre-release verification (2026-12).

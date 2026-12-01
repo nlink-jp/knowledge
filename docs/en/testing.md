@@ -2312,6 +2312,19 @@ content; whether a mutation really removes a guard cannot be read off the guard'
 - When a mutation comes out "not caught", first suspect the mutation (the comparison's boundary,
   the direction of values); redo it by removing the check whole.
 
+### A test that measures with the function it tests misses that function's mutants — measure apart, and bound each test run's time
+
+**Symptom:** a test of folding output to the terminal's width checked "every line fits" with the same width function as the code (`cellsWide`). A mutant counting ambiguous characters as one cell bent both the folding and the measuring, and the test passed (measured). Another day, a mutant stretching a wait to an hour never finished: the whole check timed out and left the mutant in the file.
+
+**Why:** a mutant lands in a function; a test that calls it to measure moves its yardstick with it. A mutation tool restores the file when the test ends, and a test that never ends breaks that.
+
+**How to apply:**
+- Build a test's verdict (the expected value, the measure) by other means than the code under test: for widths, compute in the test the wider of the two counts a terminal may use.
+- Bound each test run in the mutation tool (`go test -timeout`). When the tool stops, first check the working tree for a mutant left behind, and put it back.
+- A surviving mutant is first checked for being equivalent (the same behaviour); if it is, remake it in a form that means something.
+
+Origin: nagent v0.4.0's implementation (2026-12).
+
 ## Porting & compatibility
 
 ### Check a port of a generated parser against the generator's own output — reading the grammar is not enough

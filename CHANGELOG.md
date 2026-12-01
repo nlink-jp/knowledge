@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 (drafting runbooks from a session)
+
+From an agent runtime's runbook step (making and managing the worker's runbooks from a terminal session): three pre-release passes and the check on the machine.
+
+- **config-and-io** (ja + en): on macOS, creating one name with `openat(O_CREAT)` from several callers at once fails some with ENOENT — `os.Root.OpenFile` too; open a shared lock file by path (measured).
+- **security** (ja + en): anyone who can read a file can hold a lock on it — bound the wait on a shared lock and decide each side's move when it runs out. A terminal's wrap removes the mark at a line's start — fold outside text yourself below the width, mark the continuations, count ambiguous characters wide. Do not let one digit answer a question whose "yes" writes.
+- **testing** (ja + en): a test that measures with the function it tests misses that function's mutants; bound each test run's time in a mutation tool.
+
 ## 2026-12-01 (an agent's writes, sweeps and unattended records)
 
 From an agent runtime's two releases before its runbook step (protected places; which session `--continue` resumes): measurements, an audit of its manual against the code, and the pre-release passes.

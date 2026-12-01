@@ -740,6 +740,16 @@ Measured on macOS 27 (APFS, 2026-11): while one process renames a directory back
 
 Origin: found while testing a skill-digest walk in two agent runtimes (2026-11).
 
+### On macOS, creating one name with `openat(O_CREAT)` from several callers at once fails some with ENOENT — open a shared lock file by path
+
+**Symptom:** writing to a runbook set, the set's directory was opened with Go's `os.Root`, and its lock file created with `root.OpenFile(".lock", O_RDWR|O_CREATE)` and then `flock`ed. In a test where 8 goroutines saved at once, some failed with `openat .lock: no such file or directory`.
+
+**Why:** measured (macOS 27.2.1). Eight callers opening the same name at once with `openat(dirfd, name, O_RDWR|O_CREAT)` (no `O_EXCL`) failed with ENOENT 800 to 1,300 times in 1,600 — in C and in Go, in `$TMPDIR` and in `/private/tmp` alike. `open(path, O_CREAT)` by path failed 0 times. `os.Root.OpenFile` uses `openat`, so it fails the same way. Creating unique names with `O_EXCL` (temporary files, names from the time) is not affected: no two callers create the same name.
+
+**How to apply:**
+- A shared file that several processes or goroutines create if missing and open (a lock file) is opened by path with `os.OpenFile`. If it must go through `os.Root` or `openat`, retry ENOENT.
+- A test of saves at once (8 goroutines or so) shows it; a single-caller test does not.
+
 ## OAuth
 
 ### Treat refresh-less tokens as non-expiring — never fabricate an expiry
