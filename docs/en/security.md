@@ -1038,6 +1038,30 @@ whoever can delete that state.
 
 ---
 
+### A sweep that removes old files works inside the directory it opened, locks each file and re-checks it is the same and still old — and reads the whole listing
+
+**Symptom:** A sweep removing a resident agent's child transcripts after 90 days was added
+(2026-12, nagent). The pre-release review measured four holes: (1) the listing was cut at 10,000
+entries, so when the 10,000 in the window stayed new, the old ones beyond it were never removed
+and kept growing (APFS lists in an order set by the names); (2) with the directory swapped for a
+link, it followed the link and removed there; (3) a sweep racing a resume removed the resumed
+conversation's transcript; (4) a resume that wrote and closed between the age check and the lock
+made the file new, and it was removed anyway.
+
+**Why:** A sweep judges, then removes, and the file can change in between. A capped listing whose
+order has nothing to do with the content can leave what is past the cap for good.
+
+**How to apply:**
+- Open the directory `O_DIRECTORY|O_NOFOLLOW`, and handle each file relative to that fd
+  (`fstatat(AT_SYMLINK_NOFOLLOW)`, `openat(O_NOFOLLOW)`, `unlinkat`).
+- Read every name; read in batches if memory matters, but leave none unread.
+- Before removing, open the file and take `LOCK_EX|LOCK_NB`; if that fails, it is in use —
+  leave it. Under the lock, re-check that it is the file judged (dev, ino) and that it is **still
+  old**, and remove it while holding the lock.
+- The opening side (a resume) checks, after its lock, that the file it locked is still the one
+  at the path.
+- Test the races by putting a test seam between the verdict and the lock and making them happen.
+
 ## Agent approval & permissions
 
 ### Guards that live outside the agent must travel to the fallback — and their contract is measured, not read
@@ -1529,6 +1553,33 @@ A question was added for a changed skill at the moment it is used: trust, disabl
 Origin: the use-time skill compare in two agent runtimes (2026-11).
 
 **Later:** both runtimes took the question out, with the compare at use it served (see "Judge a finding by where it starts before building against it"). What is above holds wherever such an answer is built.
+
+### Keep unattended runs' records out of what a person continues and out of what a learner reads as a person's decisions — record the origin, and separate them where they are read
+
+**Symptom:** An agent recorded every session the same way, interactive, one-shot (`-p`) or a
+resident worker's child (2026-12, nagent). So (1) "continue the last session" (`-c`) could pick a
+cron run's or a worker task's record — data from outside — and carry it into an interactive
+session with the operator's approval powers; (2) the tool that learns rules from a person's past
+decisions counted a denial made with nobody there as one the operator typed, and used a command
+an outside task steered as an example (the approval gate returned an unattended denial with
+`fromAllowlist=false`, so the record said `source: "operator"`); (3) the worker's records filled
+the listing's cap, after which `-c` refused for good.
+
+**Why:** With one record shape, a reader cannot tell where a record came from, and an unattended
+run's "decision" is not a person's.
+
+**How to apply:**
+- Write the origin (interactive, one-shot, worker) in the record's header once, where the record
+  is opened. A resume does not change it; the resume record names the resuming run's origin. A
+  path that opens a new record mid-run (`/clear`) does not inherit an origin.
+- "Continue" picks only interactive ones; naming one (`--resume <id>`) opens any.
+- Take an approval record's source from one function (`operator`, `allowlist`, `unattended`):
+  with two places writing records, one kept writing a fixed value (measured).
+- The learner reads by stretch, switching at each resume record, and reads neither unattended
+  stretches nor `unattended` records.
+- Put the voluminous unattended records in a place of their own, removed after a period, and out
+  of the capped listing.
+- An old record with no origin can only count as interactive; say so in the documentation.
 
 ## Sandboxing & path containment
 
@@ -2029,8 +2080,10 @@ refused). The shell lanes were unaffected: the kernel resolves the link.
   as it sent it (calls and responses pair by id). The outside link is never consulted
   again.
 - Resolve **the parent only**. When the last element is a link, it keeps the treatment
-  any link inside a root gets (judged on its real name, written by replacement, not
-  through). Resolving all the way writes through the link into its target.
+  any link inside a root gets (judged on both its name and its real name, the stricter
+  kept, written by replacement, not through). Resolving all the way writes through the
+  link into its target; judging on the real name alone leaves the name replaced unjudged
+  (the later entry "`os.Root` confines a write to the root…").
 - Leave the spelling that spelling-based floors (credential names) judge untouched.
 - Resolving a path the model named, before approval, is I/O. Do not resolve under
   `/Volumes`, `/Network`, or the automounter's `/net` and `/home`. Comparing the
@@ -2158,6 +2211,42 @@ Origin: a feasibility study for a Linux port of an agent runtime (2026-11). The 
 - Test that the check and the enforcer agree by running the real profile; a test of the check function alone cannot see this gap.
 
 Source: two pre-release independent passes over an agent runtime's key-file setting (2026-11).
+
+### `os.Root` confines a write to the root, not to the directory that was judged — keep the landing directory open and run the same verdict again
+
+**Symptom:** An agent's file tools judged a write on its path before the call ran (the approval,
+the model tier and hooks came after) and, to write, walked the same path again through `os.Root`
+(2026-12, nagent). A directory on the way replaced by a link in between led a write judged an
+ordinary project file into `.git/hooks`, `.claude/` or the agent's own configuration (measured on
+macOS, all three). `os.Root` keeps a write inside the root, not inside the directory judged. A child
+an earlier shell call left running can make the swap (inferred from the code: its group is killed
+only on a cancel). `MkdirAll` before the write had the same hole: walking the path, it made
+directories where the swap led, even for a write it then refused (measured). And the verdict was
+taken on the name a link **leads to**, so a guarded name (`AGENTS.md`) kept as a link to an
+ordinary file was judged Safe, and the rename replaced the guarded name (measured).
+
+**Why:**
+- A verdict answers for the path as it was, not for where the write lands; the seconds a person
+  or a model takes to answer are enough to change what the path means.
+- Writing a new file and renaming it over the name replaces the **name**. Judged on the link's
+  target, the name replaced was never judged.
+
+**How to apply:**
+- Open the landing directory (the deepest existing one) once, and do everything after inside
+  it: the temporary file, the rename, and the directories still missing — made after the verdict,
+  one at a time inside the one held, each checked (by its read-back real path) to be the one just
+  made.
+- Read the open directory's real path back from the kernel (`F_GETPATH` on macOS), spell it from
+  the root, and run **the verdict function itself** on it again. Refuse when it is judged more
+  strictly, or when it is a file only the operator may write and not the one judged; let an
+  ordinary-to-ordinary redirect through.
+- Judge both where a link leads and the **name** with its directory resolved; keep the stricter.
+- Check for a cancellation after the verdict: a call abandoned while it was judged writes
+  nothing.
+- A late verdict reads shared state (the tool table); guard it with a lock (the test catches
+  it only under `-race`).
+- Test it by swapping in a link after the verdict and checking the write lands in the directory
+  judged.
 
 ## Parsing and displaying untrusted data
 

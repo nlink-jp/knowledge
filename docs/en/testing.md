@@ -2292,6 +2292,26 @@ is refused before the check it aimed at, and that check's guard vanishes without
 - When one guard exists in two places (an upstream refusal and a downstream defence), test the
   downstream one directly with a hand-built input.
 
+### A test past a cap: what you meant to put beyond the window can land inside it by listing order — add entries until the mutation restoring the cap fails
+
+**Symptom:** After fixing links inside a protected place being read only to 4,096 entries, a test
+put three links in a directory of 5,000 entries (2026-12, nagent). With the cap restored by a
+mutation, the test still passed: APFS lists in an order set by the names, and the three links fell
+in the first 4,096. Ten links spread over 12,000 entries failed with the cap restored (twice). In
+the same work, a mutation changing an age comparison from `< keep` to `< 0` came out "not caught",
+but the test used a time written just then, later than `now`, which `< 0` still kept: the mutation
+had not removed the check. Removing the check whole was caught.
+
+**Why:** What lies beyond a cap is set by listing order, which can have nothing to do with the
+content; whether a mutation really removes a guard cannot be read off the guard's shape.
+
+**How to apply:**
+- Check a past-the-cap test fails under the mutation restoring the cap; if it does not, add
+  entries and targets and spread the names, or read the window in the test and check the target
+  lies outside it.
+- When a mutation comes out "not caught", first suspect the mutation (the comparison's boundary,
+  the direction of values); redo it by removing the check whole.
+
 ## Porting & compatibility
 
 ### Check a port of a generated parser against the generator's own output — reading the grammar is not enough

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 (an agent's writes, sweeps and unattended records)
+
+From an agent runtime's two releases before its runbook step (protected places; which session `--continue` resumes): measurements, an audit of its manual against the code, and the pre-release passes.
+
+- **security** (ja + en): `os.Root` confines a write to the root, not to the directory judged — keep the landing directory open, make missing directories after the verdict inside it, run the same verdict on the read-back real path, and judge both a link's target and the name a rename replaces (a guarded name kept as a link to an ordinary file was judged Safe; measured). A sweep that removes old files opens its directory without following a link, reads every name, locks each file and re-checks it is the same and still old before `unlinkat` (four holes measured). Keep unattended runs' records out of "continue the last session" and out of a learner's view of a person's decisions: record the origin, take every approval record's source from one function, read by stretch. The existing entry on links outside the roots now says to judge the name as well as the real name.
+- **config-and-io** (ja + en): when a reader keys records by path and byte offset, do not move existing files — only new records go to the new place; consider its ingest interval when removing old ones.
+- **testing** (ja + en): a past-the-cap test can have its targets land inside the window by listing order — check the mutation restoring the cap fails; and suspect a "not caught" mutation first (a `< 0` that left the age check working).
+
 ## 2026-11-30 (a resident agent's children)
 
 From an agent runtime's resident worker, Phase 3 step 2: its measurements, the check on the machine, and two pre-release passes.

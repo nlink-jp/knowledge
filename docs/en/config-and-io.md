@@ -313,6 +313,27 @@ correctly, so nothing surfaces as an anomaly.
 
 Origin: retention design for an audit-log export into a data warehouse (2026-09).
 
+### When a reader keys records by path and offset, do not move existing files — only new records go to the new place
+
+**Symptom:** A resident agent's records moved from the project's directory to a `worker/`
+subdirectory below it (2026-12, nagent). A separate tool that totals usage keys each record by
+its **path relative to the sessions root and its byte offset**, walking the root recursively (read
+in that tool's README). Moving existing files would have it ingest the same records again under
+new keys, counting them twice. Removing records after a period loses nothing as long as it ingests
+within that period: it keeps the rows it has ingested (its README: rows are never deleted).
+
+**Why:** The reader's key is bound to your files' names and places; to it, a moved file is a new
+record appearing.
+
+**How to apply:**
+- When the place changes, put only new records in the new place; leave the existing ones.
+- Before changing it, count the readers in the organization and read how each builds its key
+  (without changing their repositories).
+- When choosing a removal period, consider the readers' ingest interval and say so in the user
+  documentation.
+- A field added to a header does no harm to a reader that ignores unknown fields; raising the
+  schema version can make an older version refuse the new records outright.
+
 ## Config files
 
 ### Read hand-written JSON/TOML with strict decoding
