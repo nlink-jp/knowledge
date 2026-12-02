@@ -2261,6 +2261,22 @@ ordinary file was judged Safe, and the rename replaced the guarded name (measure
 - Test it by swapping in a link after the verdict and checking the write lands in the directory
   judged.
 
+### Trust a command run outside the sandbox with the user's rights by where it lies — a link count and a directory say only what held at the check
+
+**Symptom:** an agent runtime's resident worker runs a command the user configured, outside the sandbox with the user's rights, to hand over notices. To run only what no model can write, it judged by placement: inside the configuration directory (the user's, with no step up to it writable by anyone else) or a system file (root's, with no step up to `/` writable by anyone else). Four per-commit security reviews and two independent pre-release passes found the following.
+
+- A file in the configuration directory with a second name (a hard link) inside a project the model can write could be rewritten from there. Fixed by requiring a link count of 1.
+- Even so, a link count says only that no other name exists at the check. Write through the other name, then remove it, and the count is back to 1 and the rewritten content passes (confirmed by the verifier in a copy). What holds this is that the sandbox cannot make such a link (measured on the real kernel); a link made outside the sandbox (a dotfiles manager, say) is the remaining hole.
+- A directory passed as an argument leaves unjudged what the program finds inside it (files with other names, links out). After directories inside the configuration directory were refused, system directories (`/Users`, `/usr/local`) still passed (confirmed by a test). Root's, writable by no one else, is a property of that step, not of what it holds: users can write inside.
+- A path written inside an argument's text (`sh -c "..."`, `--option=/path`, a name `env` looks up in `PATH`) cannot be judged.
+
+**How to apply:**
+- Judge the file run and every argument that names a file. Refuse a directory as an argument wherever it is, and have the files it would hold named one by one.
+- A link-count check says only that no other name exists now; past writes are invisible. Put the defence with whoever could make the other name (measure that the sandbox cannot make hard links), and write the remaining hole in the user's manual.
+- What cannot be judged (paths inside strings) is named in writing, not pretended closed.
+
+Source: an agent runtime's budget, breaker and notification step (2026-12).
+
 ## Parsing and displaying untrusted data
 
 ### Make third-party text inert for a terminal once, over the whole result — not at each print site

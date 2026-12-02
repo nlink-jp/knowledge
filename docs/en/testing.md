@@ -957,6 +957,11 @@ or the other. The result is not guaranteed to be later than the instant you hold
   another goroutine and fail on a timeout.
 - A defect that cannot happen in the development machine's time zone is found only if the tests name other
   zones.
+- When a judgment depends on the machine's local zone (Go's `time.Local`) and the test cannot swap it (it is
+  process-wide and races other goroutines under `-race`), move "now" through a day in 15-minute steps and check
+  the boundary at each. Reading a date in another zone crosses the boundary at some step of the day, so the test
+  fails on a machine in any zone but UTC. A test with "now" fixed at one point missed the mistake in Japan time and
+  caught it at UTC−10 (confirmed by mutation, 2026-12).
 
 ### Before restructuring a large function, record what the whole thing does as a characterization — re-run the test binary as a child process and script the outside service
 

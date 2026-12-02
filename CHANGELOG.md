@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-03 (the budget, the breaker and notifications)
+
+From an agent runtime's step that counts tokens, holds the worker after failures in a row and runs a notification command of the user's: four per-commit security reviews, two pre-release passes and the check on the machine.
+
+- **security** (ja + en): trust a command run outside the sandbox with the user's rights by where it lies, and know what the placement check cannot see — a link count says only that no other name exists at the check (write through it, remove it, and it passes; the defence is that the sandbox cannot make the link, measured), a directory argument leaves its contents unjudged even when it is root's (`/Users`), and paths inside argument text cannot be judged.
+- **testing** (ja + en): when a judgment depends on the machine's local zone and the test cannot swap it, move "now" through a day in 15-minute steps; a test with "now" fixed at one point missed a date read in the wrong zone in Japan time (confirmed by mutation).
+
 ## 2026-12-02 (the evaluation at intake)
 
 From an agent runtime's step that has evaluators judge each task it takes in: the design's independent pass, the measurements on an attack corpus, and two pre-release passes.
