@@ -268,6 +268,20 @@ check and the UTF-8 validity check, so the guess that keys on 8-bit bytes is nev
 - Pin with a test that the item prints when empty: for the kind that has it, an empty input still puts the key in the JSON; for the other kinds the key is absent. Check that the test fails when `omitzero` is mutated back to `omitempty`.
 - A field a writer adds to a persisted record is a different matter: write it always, without `omitempty` (llm-integration, "Vertex's `totalTokenCount` is the sum of FOUR buckets — dropping `toolUsePromptTokenCount` breaks the checksum").
 
+### Bound a record file by what its contents can hold, and measure it as written — a round-number cap is passed by valid contents
+
+**Symptom:** A file recording what the operator confirmed of each runbook had a 64 KiB cap; a file past it was read as damaged, "nothing confirmed". An entry was about 1.3 KB and a set may hold 64 runbooks, yet 51 passed the cap. Past it everything was held, confirming again left it past, and the rewrite dropped the other runbooks' records. An independent pre-release review measured it (2026-12). While fixing it, the entry's size turned out to be measured as unindented JSON while the file was written indented.
+
+**Why:** A round-number cap has no relation to the contents' own bound (count × entry size). A cap meant to guard against a damaged file treats valid contents as damaged. When the measured form differs from the written one, the measure passes near the bound and the written file passes the cap.
+
+**How to apply:**
+- Bound each entry, and derive the file's cap from "the count's bound × the entry's bound + the document around them": valid contents then always fit.
+- An entry past its bound keeps only hashes and a digest (it can still be compared; it can no longer be shown in detail).
+- Measure with the same encoding the writer uses, indentation included. The test measures the written form on its own, not through the measuring function (testing, "A test that measures with the function it tests").
+- Build the whole record before writing anything, and refuse past the cap with nothing written; never find out halfway through and leave part written.
+
+Origin: nagent v0.5.0's pre-release review (2026-12).
+
 ## Data retention
 
 ### A retention period is not a retention depth — ingestion lag eats into what you keep
@@ -1396,6 +1410,19 @@ whole declared rows and columns, a wrong ratio may distort the picture (whether 
 - Keep a fixed fallback for terminals that report 0. Use only the ratio; do not rely on absolute pixels.
 - Do not use CSI 16t or similar queries. Some terminals do not answer, and on those that do, the reply leaks
   into the input box while the UI runs (see "A terminal query read from a goroutine" above).
+
+### Once a wrapping writer is in place, ask the stream beneath it whether it is a terminal — a type assertion to `*os.File` always fails on the wrapper
+
+**Symptom:** A CLI wrapped a standard output aimed at a terminal, at its start, in a writer that makes control characters harmless. A subcommand added later asked only when standard input and output were both a terminal, checking with `cmd.OutOrStdout().(*os.File)`; it saw the wrapper and answered "not a terminal". The feature never worked at a real terminal and always refused. Its test passed because it replaced the terminal check itself. It came out on the real machine (measured, 2026-12).
+
+**Why:** The wrapping writer is not an `*os.File`. A check by type after the wrapper is in place says "no" whatever the stream is. With the wrapping and the check in different places, neither author sees it.
+
+**How to apply:**
+- Give the wrapping writer `Unwrap() io.Writer`, and keep the terminal check in one function that asks the writer at the bottom of the wrappers.
+- Have the wrapping function return a writer it already wrapped as it is: once the check sees beneath, a design that wraps in two places wraps twice.
+- Test without replacing the check: open a pseudo-terminal and go through the real one. A test that replaces the check does not see its wiring (testing, "A gate that cannot name the layer it observes").
+
+Origin: nagent v0.5.0's check on the real machine (2026-12).
 
 ## Time & communication
 

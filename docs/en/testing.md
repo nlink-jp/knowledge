@@ -2325,6 +2325,20 @@ content; whether a mutation really removes a guard cannot be read off the guard'
 
 Origin: nagent v0.4.0's implementation (2026-12).
 
+### A test that waits for an answer at a terminal gives up by itself — `go test`'s timeout runs no cleanups and leaves what was made outside TempDir
+
+**Symptom:** A test opened a pseudo-terminal (`/dev/ptmx`), had a command ask its question there, and typed the answer. With the terminal check broken by a mutant, the command wrote a long rendering to a terminal nobody read and waited for an answer nobody typed. `go test -timeout` killed it, `t.Cleanup` never ran, and the test's directory under the real home directory stayed (the feature cannot be tried outside the home directory, so `t.TempDir` was not an option). Four were left that day (measured, 2026-12, macOS).
+
+**Why:** `go test`'s timeout stops the test binary with a panic; no cleanup function is called. `t.TempDir` goes with the next run, but anything elsewhere stays. A pseudo-terminal whose master nobody reads stops the slave's writes once its buffer fills, and a test that types nothing stops the command's read. Either turns a broken check from a failure into a hang.
+
+**How to apply:**
+- A test that waits for a question types a default answer ("n", say) when the question has not come within a fixed time: `time.AfterFunc` types it, and answering the question stops it. The command ends, and the test fails.
+- Where no question should come (the command should refuse), type "yes" ahead on both the terminal and the pipe: a broken check then confirms and fails at once.
+- Drain a master nobody else reads in a goroutine (`io.Copy(io.Discard, master)`).
+- After a mutant, look at how long the test took to fail. A mutant that ran to the timeout may count as caught, but look for what it left outside and remove it.
+
+Origin: nagent v0.5.0's pre-release review (2026-12).
+
 ## Porting & compatibility
 
 ### Check a port of a generated parser against the generator's own output — reading the grammar is not enough
