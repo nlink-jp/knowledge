@@ -282,6 +282,28 @@ check and the UTF-8 validity check, so the guess that keys on 8-bit bytes is nev
 
 Origin: nagent v0.5.0's pre-release review (2026-12).
 
+### Decoding someone else's JSON into a Go struct ignores the case of member names — to reproduce their check locally, pick members by exact name first
+
+**Symptom:** A check that tests an external document (an OAuth Client ID Metadata Document) the way the
+authorization server will was written by decoding it into a struct with Go's `encoding/json`. `{"CLIENT_ID": ...}`
+was read as `client_id`, so a document passed the local check that a reader matching member names exactly would
+reject (found in the pre-release verification and confirmed with `go run`). JSON member names are case-sensitive
+(RFC 8259), so the other side normally reads them that way — that part is inferred; their implementation was not
+read.
+
+**Why:** When matching struct fields, `encoding/json` prefers an exact match but also accepts a case-insensitive
+one (the `encoding/json` documentation). That leniency is convenient for reading your own configuration, but when
+reproducing someone else's check it makes yours looser than theirs.
+
+**How to apply:**
+- For a reader that reproduces another party's check, decode into `map[string]json.RawMessage` first, take the
+  known names by exact match, and only then decode into the struct.
+- A check that drifts stricter than the other side's is tolerable; one that drifts looser passes locally and fails
+  there — the very failure it was meant to catch beforehand. Treat the reader's leniency as part of the check.
+- Put a document whose member names differ only in case into the tests.
+
+Source: the document check of an MCP OAuth bridge (2026-12).
+
 ## Data retention
 
 ### A retention period is not a retention depth — ingestion lag eats into what you keep

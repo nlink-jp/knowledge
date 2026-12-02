@@ -507,6 +507,46 @@ may never write.
 - When replacing a reader, write down the old one's behaviour past the cap as a requirement first. "The cap is the
   same" does not mean what happens past it is.
 
+### With a Client ID Metadata Document the `client_id` is the same at every authorization server — without checking the response's `iss` against an `issuer` that matches how it was named, a forwarded request hands over the code
+
+**Symptom:** Adding Client ID Metadata Documents (CIMD: the client publishes a JSON description of itself at an
+`https` URL and uses that URL as its `client_id`) to an MCP OAuth bridge made a mix-up possible that
+pre-registration and dynamic registration do not allow. If the user adds a hostile MCP server with the same
+document URL, the authorization endpoint of the authorization server that server names (the attacker's) can
+forward the request it receives unchanged to the genuine authorization server. The `client_id` is the same, so
+the genuine one checks the document and shows its consent screen, and the authorization code comes back to the
+client's callback with a matching `state`. The client sends it, with the PKCE verifier, to the attacker's token
+endpoint, and the attacker redeems it at the genuine authorization server. This was derived from the
+specifications and reproduced in a test with two stand-in authorization servers; it has not been observed
+against a real authorization server.
+
+**Why:** With pre-registration or dynamic registration the `client_id` differs per authorization server, so the
+genuine one rejects a forwarded request. With CIMD the document URL is the same `client_id` everywhere, and that
+distinction is gone. This is why the CIMD draft (draft-ietf-oauth-client-id-metadata-document-03 §7) requires the
+authorization server to include `iss` (RFC 9207) in its authorization response.
+
+**How to apply:**
+- In a CIMD configuration, require `authorization_response_iss_parameter_supported: true` in the authorization
+  server's metadata, and stop before opening a browser without it. If the authorization response has no `iss`,
+  or it differs from the expected issuer, send the code nowhere. An error response without `iss` carries no code
+  to protect, so report the authorization server's error.
+- The issuer compared with `iss` is the metadata's `issuer` after checking that it equals the identifier the
+  authorization server was named by (the value in the protected resource metadata's `authorization_servers`;
+  RFC 8414 §3.3). Without that check the attacker's metadata can claim the genuine `issuer`.
+- These two checks can be limited to the CIMD configuration. Extending the `issuer` match to every configuration
+  stops a major authorization server whose `issuer` holds an unreplaced placeholder (the entry "Some requirements
+  of the MCP authorization specification stop a real authorization server" in this chapter).
+- Write the test with the attacker's authorization endpoint forwarding to the genuine one, and pass it on zero
+  requests reaching the attacker's token endpoint.
+- A CIMD failure happens on the authorization server's page and never returns to the client (draft §6.1). Before
+  opening a browser, have the client fetch and check the document itself under the authorization server's
+  conditions (no redirects followed, anything but 200 is a failure).
+- If configurations share stored discovery results, check that the existing reuse condition does not pick up the
+  new kind of result. Once CIMD results stored a `client_id`, the dynamic-registration configuration reused one
+  as "the client registered earlier" and skipped every check above (found in the pre-release verification).
+
+Source: CIMD support in an MCP OAuth bridge (2026-12).
+
 ## Error & schema design
 
 ### Return tool errors as structured {code, message, details} JSON
