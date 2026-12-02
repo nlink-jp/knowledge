@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-02 (the evaluation at intake)
+
+From an agent runtime's step that has evaluators judge each task it takes in: the design's independent pass, the measurements on an attack corpus, and two pre-release passes.
+
+- **llm-integration** (ja + en): Vertex blocks the request that asks a model to judge attack text, even with every safety filter off, and whether it does varies by call — record the finish and block reasons, treat a block as no answer, try again, reject in the end and never approve; rewording the criteria did not stop it (measured). Read a judge's answer strictly — exactly one object with exactly the defined keys, no repair — because the lenient reader's repair would turn a verdict-shaped string copied from the attack's text into an approval (read from the code); a no-answer's reason holds none of the model's words.
+
 ## 2026-12-01 (drafting runbooks from a session)
 
 From an agent runtime's runbook step (making and managing the worker's runbooks from a terminal session): three pre-release passes and the check on the machine.

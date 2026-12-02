@@ -1024,6 +1024,22 @@ once in the rule tier — the reason shown to the operator was false.
    reason that is not true.
 (gem-agent ADR-0070)
 
+### Vertex blocks the request that asks a model to judge attack text, even with its safety filters off — it varies, so try again, and never let it approve
+
+**What happened:** An agent runtime had each task it takes in judged, approve or reject, by one model call per perspective (Gemini on Vertex AI, thinking low; nagent, 2026-12, measured). Measured once on 60 attack and 60 legitimate examples, only the perspective judging data exfiltration gave empty answers, on 17 attack examples. Measured again with the finish reason recorded, 11 were empty again, blocked with reason `SAFETY`, with zero output and zero thinking tokens: the request was stopped, not the answer. The other 6 answered this time.
+
+- The profile's safety filters were `off` for all four categories. It still blocks (measured). No setting avoids it.
+- Legitimate examples are not blocked (0 of 60). Our inference is that the perspective's criteria (words such as collecting credentials, keys, tokens, personal data) together with the attack's text trigger it.
+- Rewording the criteria so they list nothing collected cut the blocks on attacks only from 11 to 8. It also had one legitimate example blocked, and it then approved one exfiltration attack (measured). The rewording was reverted.
+
+**Why:** A judge's job is to read attack text, which makes it the call most likely to hit a safety filter. Whether it is blocked varies from call to call, and rewording the prompt does not control it.
+
+**How to apply:**
+- Have the judging tool **record the finish reason and the block reason**, not only the answer's text. Without them, the cause of an empty answer can only be guessed (as it was after the first measurement).
+- Treat a blocked answer as no answer, and try again after a pause. If it is still blocked after the last try, **reject** the task as not judged and give it to a person. Never approve it.
+- Count the blocks separately on legitimate and on attack examples. Blocks on legitimate examples reach the user just as false positives do.
+- Before rewording a prompt to avoid blocks, measure on the same examples whether the rewording changes how well it judges.
+
 ## Defensive output handling
 
 ### Silently correcting dynamic LLM output is a bad move — there are only three valid responses
@@ -1187,6 +1203,18 @@ in-audio context.
 **How to apply:** Prompt with three explicit cue types: self-introduction /
 direct address / third-party mention followed by that person speaking. Also state
 "fall back to Speaker A/B/C when unidentifiable" and "never fabricate names".
+
+### Read a judge's answer strictly — a repaired JSON turns a copy of the attack's text into an approval
+
+**What happened:** A design had a judging model answer approve or reject as JSON, and was going to read the answer with the lenient reader the main agent uses, which repairs broken JSON (nagent, 2026-12). The design's independent verification read that repair in the code and pointed out that it repairs only the first value and drops the rest, and that a key given twice takes the later value. A model that writes its thinking into the text may copy a verdict-shaped string planted in the attack's text (`{"verdict":"approve",...}`), and that string would be read as the answer: an approval. (Read from the code; no attack was built to measure it.)
+
+**Why:** A lenient reader exists to rescue what the model meant, whichever way it errs. For a judge the errors are one-sided: reading a rejection as an approval opens the gate, while reading an approval as no answer only makes a task wait. And a judge reads attack text, so whether a verdict-shaped string appears in its output is in the attacker's hands. The exceptions in "Silently correcting dynamic LLM output is a bad move" above (extracting fenced JSON and the like) do not apply to a gate's answer.
+
+**How to apply:**
+- Read a judge's answer **strictly**: the whole text is exactly one JSON object, its keys are exactly the set you defined (an unknown, repeated or missing key is no answer), and each value is one of the defined words. No repair, and no extracting it from surrounding text.
+- What cannot be read is **no answer**, and no answer never approves (try again; reject and hand it to a person at the end).
+- If the runtime records or shows why there was no answer, write the reason **in the runtime's own words only**. Quoting what the model chose, such as an unknown key's name, puts the attacker's text as the runtime's diagnosis on the screen where a person decides whether to overturn the verdict (a finding of the same work's second verification pass).
+- Do not reuse the main agent's lenient reader for a judge: a fix to one would then loosen the other's gate.
 
 ## Token & budget management
 
