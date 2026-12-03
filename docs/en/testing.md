@@ -2360,6 +2360,19 @@ Origin: nagent v0.4.0's implementation (2026-12).
 
 Origin: nagent v0.5.0's pre-release review (2026-12).
 
+### A test that stops a child at a short time limit races the child's own start — wait for the child before stopping it
+
+**Symptom:** A test ran a delivery script under a 300 ms time limit. The script started `sleep 30 &` and wrote its pid to a file, and the test then waited for that pid to be gone, to check that the whole process group was stopped. Under load (the whole suite in parallel) it failed now and then with "condition not reached in 5 s". When the time limit came before the script had written the pid, the test waited for a file that would never come. It passed every time when run alone (measured, 2026-12, macOS).
+
+**Why:** a time limit measured from the start of a child has to be longer than the child's own start, and under load the child's start has no bound. A check that the stopped child left nothing behind needs to know what the child started, so it cannot run before the child has said so.
+
+**How to apply:**
+- Check the stopping on a run the test stops itself: start it with a long limit in a goroutine, wait until the child has written what the check needs (its pid file, whole: up to its newline), then cancel, and check.
+- The run that tests the time limit checks only that it returns in time; it checks what the child left only when the child had written it.
+- Check with mutants that the rewritten test still catches what it was for: stopping only the group's leader, giving the child no group of its own, ignoring the cancel. Then run it many times beside the whole suite.
+
+Origin: nagent v0.7.3's pre-release passes (2026-12).
+
 ## Porting & compatibility
 
 ### Check a port of a generated parser against the generator's own output — reading the grammar is not enough
