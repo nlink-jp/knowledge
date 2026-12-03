@@ -378,6 +378,19 @@ Origin: the characterization tests of an agent runtime (2026-11).
 
 Source: an agent runtime's worker commands (2026-11).
 
+### When the sandbox treats TMPDIR as scratch, do not move the tests' places to the real home — repoint TMPDIR inside the test and use its sibling
+
+**Symptom:** an agent runtime's sandbox lets lanes write `$TMPDIR` as shared scratch and refuses a root inside it, so tests that needed a project or root outside `$TMPDIR` made directories under the real home (about twenty places). A test killed mid-run skipped its cleanup and left them there. The startup check also proves "a write outside the project is refused" with a probe file under the home, so about thirty tests made a file in the real home for an instant.
+
+**How to apply:**
+- Point `TMPDIR` at a fresh directory inside the test (`t.Setenv`) and use its **sibling**: both lie in the system's temporary directory, and to the sandbox the sibling is not scratch. Give checks that use the home a fake home made the same way. For a whole package, make `HOME` and `TMPDIR` side by side in `TestMain` (a home inside TMPDIR makes the outside-write check hit TMPDIR's allowance and test nothing).
+- If the original `TMPDIR` lies under a shared place such as `/private/tmp`, everything falls into scratch: stop with the reason rather than pass quietly.
+- **Something made once per process and remembered** (a fallback scratch directory) was made inside a repointed TMPDIR, deleted with that test, and handed to a later test, which failed (order-dependent; the culprit test was found by bisection). In the test's cleanup, forget what was made inside the test's places.
+- After moving the places, check with mutations that **no check went hollow**: a preparing step (`mkdir` of a fake `.git`) was now refused where it moved, so the step that mattered (`mv` of it into the project) was no longer tried. A control case that the preparing succeeds made a mutation narrowing the rule fail again.
+- Compare the list of skipped tests before and after the move.
+
+Source: an agent runtime's test cleanup (2026-12).
+
 ## Test design
 
 ### Mocks exercise the error path; nobody reads the sentence it produces

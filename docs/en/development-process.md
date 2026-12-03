@@ -677,6 +677,24 @@ A cleanup command that took only full session ids was changed to accept a unique
 
 Origin: the work-directory cleanup command of two agent runtimes (2026-11).
 
+### Review protections from a facts-only inventory and against the level already accepted — and count a setting's readers before "simplifying" it
+
+**Symptom:** in an agent runtime, as an upstream fix was being taken in, the user asked whether the protections had grown excessive, and decided to review them, including what had shipped and the user's own decisions. The runtime had added 101 protections of its own, about 7,400 lines of implementation and 10,300 of tests (estimated from per-function line counts).
+
+**What it showed:**
+- Most were sound (robustness such as cleaning up child processes and handling the clock, the core safety of unattended runs, fixes for harm measured on the machine).
+- The excess came in one shape: **a check whose harm needed narrow preconditions, or the operator's own configuration, hardened again at every review finding.** The placement check of a notification command the operator configures grew through eight findings to links, hard links, directories and system files, while hooks and MCP commands, which also run with the user's rights, had no placement check at all.
+- **A proposal to simplify can add code.** Making a required setting optional turned out, under review, to need a "not set" branch in about ten places (writers, drafting, a command's form, a count check, displays) to gain one line; it was withdrawn.
+
+**How to apply:**
+- Start the review from **a facts-only inventory with no assessment in it** (for each protection: what it prevents, the harm's preconditions and their basis — measured, code, inferred — where it is stopped, overlaps with other layers, code size, effect on use, history). An inventory that states verdicts pulls the assessment toward them; having another worker build it keeps the author's defence out.
+- Measure against **the level already accepted**, not against perfection: if hooks and MCP commands running with the same rights have no placement check, a notification command has no reason to be held tighter.
+- Before fixing a finding with narrow preconditions, set "who, holding what, gains what" against that level. Writing the line into the design lets later findings of the same shape stop there.
+- Give a revision that removes protections an independent pass too, but **do not ask it for new protections**: only for what removing breaks, heavy harm the line cannot explain, and documents left unfixed.
+- Before deciding to make a setting optional or to drop it, count the code that reads it.
+
+Source: an agent runtime's review of its protections (2026-12).
+
 ## Bulk & mechanical changes
 
 ### Verify "identical generated output" mechanically before sweeping vendored templates

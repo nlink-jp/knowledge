@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-03 (the review of the protections; tests out of the real home)
+
+From an agent runtime's review of the protections it had added (101 of them) and the cleanup of its tests.
+
+- **development-process** (ja + en): review protections from a facts-only inventory built without verdicts, measure against the level already accepted (hooks and MCP commands with the same rights) rather than perfection, set a narrow-precondition finding against that level before fixing it, give a removing revision an independent pass that is not asked for new protections, and count a setting's readers before making it optional (a one-line saving needed about ten branches).
+- **testing** (ja + en): when the sandbox treats `$TMPDIR` as scratch, repoint TMPDIR inside the test and use its sibling instead of the real home (a killed test left directories there); a package-wide `HOME` and `TMPDIR` side by side in `TestMain`; stop loudly when TMPDIR is under a shared place; forget per-process caches made inside a test's TMPDIR (an order-dependent failure); after moving the places, check with mutations and control cases that no check went hollow, and compare the skipped tests.
+
 ## 2026-12-03 (the budget, the breaker and notifications)
 
 From an agent runtime's step that counts tokens, holds the worker after failures in a row and runs a notification command of the user's: four per-commit security reviews, two pre-release passes and the check on the machine.
