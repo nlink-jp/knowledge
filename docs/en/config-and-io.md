@@ -948,6 +948,40 @@ one hole.
   escape ladder (second Ctrl+C warns, third quits) — with an append-only
   record you can honestly say "everything up to here is saved".
 
+### Asking a child to stop with SIGINT needs its own process group — a terminal's Ctrl-C reaches it too, and a child with an escape ladder takes two steps
+
+**Symptom:** a harness ran an agent CLI as a child and, on its timeout
+or the operator's Ctrl-C, asked it to stop the way a person would:
+`cmd.Cancel` sent SIGINT, with `cmd.WaitDelay` as the grace before the
+kill, so the child could close its session and remove what it had
+placed. The child counts presses (first cancels the turn, second warns,
+third exits at once without its deferred flushes). With the child in
+the harness's process group, one press at the terminal delivered **two**
+SIGINTs to it — the terminal's to the whole foreground group, and the
+harness's own from `Cancel` — so it jumped to "warn", and a second press
+ended it without closing anything: the opposite of what the graceful
+cancel was for. A timeout (one signal) behaved; only the interactive
+case broke, which a test driven by a cancelled context never shows.
+
+**How to apply:**
+- A child that the harness stops on purpose gets `SysProcAttr{Setpgid:
+  true}`: the terminal's Ctrl-C then reaches the harness only, and the
+  harness's signal is the one the child gets. Test it by having a fake
+  child log `Getpgrp() == Getpid()`.
+- `exec.CommandContext`'s default `Cancel` is `Kill`; set `Cancel` to
+  send SIGINT (or SIGTERM) and keep `WaitDelay` as the grace after it.
+  `cmd.Process` is never nil inside `Cancel` (it runs only after a
+  successful Start).
+- After the first signal, `signal.NotifyContext` swallows the next ones
+  until `stop()`. Work done after an interrupt (a report on the runs
+  that finished, under `context.WithoutCancel` with its own timeout)
+  therefore cannot be cut short by a second signal to the harness: bound
+  it and say the bound, or cancel it on a second signal. A tool left in
+  the harness's group (the reporter) still gets a second terminal press.
+- A fake child used in the test must install its signal handler before
+  anything else, or a signal arriving early hits Go's default action and
+  the test flakes under load.
+
 ### A Go process cannot pass "inherited as ignored" signals to its children — under nohup, a child gets TERM and PIPE at the default action
 
 **Symptom:** a child had to inherit the signal dispositions unchanged (POSIX.1-2024 `timeout`), and Go was

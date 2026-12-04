@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 (stopping a measured child gracefully)
+
+From an agent runtime's harness that runs two builds side by side and stops a run on its timeout or the operator's Ctrl-C.
+
+- **config-and-io** (ja + en): a child asked to stop with SIGINT (`cmd.Cancel`, `WaitDelay` as the grace) needs a process group of its own, or the terminal's Ctrl-C reaches it as well and a child that counts presses takes two steps at once, then exits without closing its session on the next press; work after an interrupt runs under `context.WithoutCancel` with a bound, since `signal.NotifyContext` swallows later signals; a fake child installs its handler first.
+
 ## 2026-12-04 (declarations kept fixed for MCP tools on request)
 
 From an agent runtime's change to show MCP tools on request without changing its declarations: the field's cost records, the measurement of arguments read from text forms, and the check on the machine.
