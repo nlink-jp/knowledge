@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 (declarations kept fixed for MCP tools on request)
+
+From an agent runtime's change to show MCP tools on request without changing its declarations: the field's cost records, the measurement of arguments read from text forms, and the check on the machine.
+
+- **llm-integration** (ja + en): on a hosted model, a mid-session tool load changes the declarations and throws away the whole conversation's cache (0 against about 91% after a load, measured); fix the declarations, give tools' forms as text (the system prompt for those shown from the start, the conversation for the rest), and call through one tool resolved to the real name before approval and records. Arguments read from text forms were as right as from declarations on the hosted model (24 of 24 in each form, no paired difference), unlike the local server in the existing entry, which now points to this one.
+
 ## 2026-12-03 (the review of the protections; tests out of the real home)
 
 From an agent runtime's review of the protections it had added (101 of them) and the cleanup of its tests.

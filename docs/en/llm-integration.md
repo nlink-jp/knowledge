@@ -1276,6 +1276,20 @@ runtime's own display said so, because a hit rate averaged over a session hides 
   a smaller context makes calls shorter and cheaper whether or not the cache behaves as observed — is the one
   to pull first.
 
+### On a hosted model, loading a tool mid-session changes the declarations and throws away the cache of the whole conversation — fix the declarations, put the forms in the conversation and call through one tool
+
+**Symptom:** An agent runtime on a hosted frontier model (the Gemini family on Vertex) added MCP tools to its declarations on request (a load). In 31 days of the operator's records (2026-12) there were about 250 loads, and each made the next call re-read the whole conversation without the cache (an earlier measurement put it at about $1 a load). To avoid that, 26 servers were declared from the start, and a session's first call carried about 124k input tokens at p10, about 27% of all input. Running the same requests once each on the development machine with the old and new versions (2026-12-04), the calls after a load hit the cache for 0 tokens twice with the version that changes the declarations, and for about 91% of their input with the version that does not.
+
+**Why:** The tool declarations sit in the request's prefix. When they change, the prefix is new from there, with the whole conversation behind it (measured: the call after the declarations changed hit 0). What is added inside the conversation only grows behind the prefix, so the prefix up to it still hits.
+On a local inference server, showing forms as text and calling through a proxy tool raised argument mix-ups between sibling tools (Pipeline design, "A local inference server's prefix cache is lost…"). On the hosted model, the same 72 tools and 24 requests were compared between calling from declarations and reading a text form and calling through a proxy tool (shown from the start, and shown on request) (2026-12-04). Server and arguments were right in all 24 requests in all three forms, and the paired difference was 0. Argument discipline depends on the model.
+
+**How to apply:**
+- Do not change the declarations by a byte during a session. Declare the built-in tools and three more — find, get forms, call — and no MCP tool. Pin it with a test (compare the declarations' JSON before and after a load).
+- Give a tool's form (server, name, description, input as JSON) as text. Put the ones shown from the start in the system prompt, in a fixed order, wrapped in the untrusted-data tag; put the rest in the conversation, as the result of the tool that gets forms.
+- Resolve the call tool's arguments (server and tool name) to the real tool's name at one place, before display, approval, rules, risk evaluation, hooks and records, and run everything after it on the real name. Rules written by server or tool name keep working.
+- Before adopting it, compare argument correctness on the model you use, paired against calling from today's declarations on the same requests. It was not measured on a local model; keep declarations there (they fell in the entry above).
+- Even with the same tools shown from the start, the text forms were smaller than the declarations (first-call input 37,038 → 26,876, one run). Once a load no longer breaks the cache, fewer tools need to be shown from the start; how far to cut is the operator's call.
+
 ## Pipeline design
 
 ### Upstream LLMs translate prompts to English — detect the user language independently
@@ -1362,7 +1376,9 @@ user-role message keeps the prefix (2 s).
   first calls fell from 87% to 67%: the model mixed up arguments between
   sibling tools (`list_*` and `search_*`), and the real server silently
   ignores an unknown key. A wrong call is worse than a wait, so stay
-  native.
+  native. On a hosted model, text forms and a proxy tool kept arguments
+  right (Token & budget management, "On a hosted model, loading a tool
+  mid-session…").
 - "Characters ÷ 4" overestimates tokens (317k characters measured 60k
   tokens); measure with `stream_options.include_usage`.
 
