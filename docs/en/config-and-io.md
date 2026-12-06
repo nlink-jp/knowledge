@@ -786,6 +786,16 @@ Origin: found while testing a skill-digest walk in two agent runtimes (2026-11).
 - A shared file that several processes or goroutines create if missing and open (a lock file) is opened by path with `os.OpenFile`. If it must go through `os.Root` or `openat`, retry ENOENT.
 - A test of saves at once (8 goroutines or so) shows it; a single-caller test does not.
 
+### Go's `os.Root` follows a link that points inside the root even with `O_NOFOLLOW` — `Lstat` a file that can be swapped, then open it and check it is the same file
+
+**Symptom:** a runbook set was opened with `os.Root`, and its version files read with `root.OpenFile(name, O_RDONLY|O_NOFOLLOW)`. A link to another file of the set read as the file it pointed to. `O_NOFOLLOW` had been taken to refuse links.
+
+**Why:** measured (Go 1.27.4, macOS 27.2.1). In one directory, a link `b` to `a` and a link `c` to a place outside the root were opened with `root.OpenFile(…, O_RDONLY|O_NOFOLLOW)`. `b` opened and read `a`'s contents; only `c` was refused, with `path escapes from parent`. Opened by path, `os.OpenFile(…/b, O_NOFOLLOW)` was refused with `too many levels of symbolic links`. What `os.Root` guarantees is that nothing leaves the root, not that no link is followed: it resolves links inside the root itself, so `O_NOFOLLOW` on the last component has no effect.
+
+**How to apply:**
+- A file that can be swapped from outside (a record other processes also write, runbooks in the user's directory) is checked to be a regular file with `root.Lstat`, opened with `root.OpenFile`, and the opened file's `Stat` compared with `os.SameFile`. If they differ, it was swapped in between: refuse it.
+- Write two tests: one with a link that points inside the root, one that swaps the file between the `Lstat` and the open. A test with only a link pointing outside passes because `os.Root` refuses that by itself, and never sees this hole.
+
 ## OAuth
 
 ### Treat refresh-less tokens as non-expiring — never fabricate an expiry

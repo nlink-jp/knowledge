@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 (`os.Root` and links inside the root)
+
+From an agent runtime's runbook store, which read a link to another file of the set as that file.
+
+- **config-and-io** (ja + en): Go's `os.Root` refuses a link that leads outside the root but follows one that stays inside, even with `O_NOFOLLOW` (measured; opening by path refuses it); a file that can be swapped is `Lstat`ed, opened and compared with `os.SameFile`, and tested with a link inside the root and with a swap between the two.
+
 ## 2026-12-04 (stopping a measured child gracefully)
 
 From an agent runtime's harness that runs two builds side by side and stops a run on its timeout or the operator's Ctrl-C.
