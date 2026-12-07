@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-08 (a named config file that is absent, and a hand-off field only the tests filled)
+
+From an agent runtime's release, where a mistyped `--config` started silently and a child process had never read its configuration.
+
+- **config-and-io** (ja + en): a config file that is named and absent is an error, "absent means empty" is for the default location only, and one function turns an empty name into the default for every entrance (measured: a silent start on the environment, and a child that failed every time across five versions); a command that asks the configuration one thing decodes the file alone instead of loading the whole of it and dropping the error.
+- **testing** (ja + en): a test helper that fills in a hand-off struct passes on values production never writes; six tests failed once the helper wrote the shape production writes.
+- **shell-scripting** (ja + en): part of a zero-context patch applied with `git apply --cached --unidiff-zero` put a pure-insertion hunk on another line (measured once; the cause is inferred); build the intermediate content and place it in the index with `git hash-object -w` and `git update-index --cacheinfo`.
+
 ## 2026-12-08 (reuse of what a local server read, and thinking left out of the history)
 
 From setting up an agent runtime on a local thinking model, where every round waited as long as the first.

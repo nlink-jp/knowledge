@@ -1023,6 +1023,18 @@ Origin: restructuring the session assembly of an agent runtime (2026-11).
 - Have a stand-in record and check the arguments it is given (the signals registered, the command sent).
 - Check it by breaking the line in the code under test and watching the test fail.
 
+### A test helper that fills in a hand-off struct passes on values production never writes — the helper writes only the shape production writes
+
+**Symptom:** The spec a resident process hands its children had a "configuration path" field. Production does not write it (empty means the default location). The children's test helper put the test configuration's path in it. One kind of child could not handle the empty path and failed every time in production, while every test passed. When the helper was changed to pass the field empty, six tests failed (2026-12, an agent runtime; unnoticed across five versions).
+
+**Why:** The helper was named for writing the spec "as production writes it", and nothing held it to what production writes. The test configuration sat at the default location, so there was no need to fill the field in either. Filling it in left no test going down the road where the child finds the default location by itself.
+
+**How to apply:**
+- A test helper that builds a hand-off struct writes only the fields production writes. A field production leaves empty stays empty, with a comment that says why.
+- `grep` the places where production builds the struct, table "does production write it" per field, and compare the helper with it. A field production assigns nowhere is not assigned in tests either.
+- Before a design document says "the child receives the path by the same road as the parent", check that road in the code for each kind of child. Here an independent verification checked that one sentence, and found the defect.
+- A feature whose failure falls on the safe side (held, rejected, a fallback to a default) does not show that it has never once succeeded. Keep a record of a success (one run on a real machine) in the verification record of the version that brings the feature in.
+
 ## Measurement, observation & evidence
 
 ### Before calling something "measured", ask whether the probe input represents the real thing

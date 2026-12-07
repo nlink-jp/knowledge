@@ -626,6 +626,36 @@ the input gate allows relates to the separator breaks silently the day the gate 
 - Separate by type "the path itself is invalid" from "this session's circumstances" (missing, not openable, holds the project, already covered).
 - From the config, skip the second kind with a note; from a flag, stop. A path invalid wherever you start, such as `/` or the home, stops either way.
 
+### A config file that is named and absent is an error — "absent means empty" is for the default location only, and one place turns an empty name into the default
+
+**Symptom:** In an agent runtime (2026-12) the function that reads the configuration reads an absent file as an empty configuration, for the use where the environment alone is a whole configuration. A path named with `--config` went straight to that function. Three things were measured.
+
+- Where the environment was a whole configuration, a mistyped `--config` started the session on the defaults and the environment without a word. The model, sandbox and approval settings the operator chose were not in use.
+- Where it was not, the start stopped on an error about the content of the configuration (no profile). The cause was the path.
+- In the spec handed to a child process, an empty "configuration path" meant "the default location". One kind of child turned the empty name into the default location before reading; the other handed it to the reading function as it was. The second never read a config file and failed every time, across five versions. The failure fell on the safe side (held), so nobody noticed.
+
+**Why:** "An absent file is empty" is right only of the default location, which nobody named. A named path that is not there is a mistyped path. And "an empty name is the default" was a promise of the callers, not of the reading function: to that function an empty name is an absent file, and both become empty without a word.
+
+**How to apply:**
+- Check that a named path is there before reading, and make its absence an error that names the path. Keep "absent means empty" in the reading function for the default location.
+- Put "named → check it is there" and "empty → the default location" in one function, and send every entrance that takes a configuration path through it (a flag, a subcommand, a spec handed to a child). `grep` the calls that pass a path straight to the reading function and check that none passes anything but the default location.
+- Refuse a flag given an empty value (`--config "$VAR"` with the shell variable empty), which is not the same as no flag. Ask the flag parser whether the flag was given; an empty value alone does not tell the two apart.
+- In a compatibility note, do not write "drop the flag for the same behaviour". Where a file exists at the default location, it is then read. Only an empty file gives the same behaviour (a finding of an independent verification).
+
+### A command that asks the configuration one thing does not load the whole of it and drop the error
+
+**Symptom:** In the same runtime, the command that shows a project's trust state uses only the configuration's list of trusted projects. It loaded the whole configuration with the function a start uses, and on an error went on as if the list were empty. Measured: on a file with a syntax error or an unknown key, on a directory and on a file it could not read, it answered "undecided" without a word. The same held for a file that is right and is not a whole configuration by itself (the model named by a flag of the start). The command does not take that flag.
+
+It did not read the setting that turns content comparison off either (a start then compares nothing), so it showed "changed files are not loaded", which does not happen (a finding of an independent verification).
+
+**Why:** Whether a configuration loads is decided by the file, the environment and the flags of that start together. A command without those flags that borrows the same judgement calls a configuration a start accepts "not loadable". Dropping that error drops the one value it wanted along with it.
+
+**How to apply:**
+- Keep a separate reading that decodes the file alone, strictly (no environment, no flag, no validation), and let the command take only the values it needs from it. A file that does not decode stops the command with the error a start gives of that file.
+- Do not stop on every error of the whole load: the command would refuse a configuration that a start completes with a flag. Which form is right depends on whether the command has the means to complete it.
+- If the command describes what a start does, read every setting that changes what a start does, by the same reading. One setting left out, and it shows something that does not happen.
+- `grep` the places that drop a load error with `err == nil &&`, and sort each: does dropping it give a silent wrong answer, or a harmless default such as the language of the messages.
+
 ## Filesystem
 
 ### Never read volume free space from volumeAvailableCapacityForImportantUsage alone

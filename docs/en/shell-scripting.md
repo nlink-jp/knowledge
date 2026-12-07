@@ -478,3 +478,15 @@ the right side of `||` fails too, `set -e` fires.
   `return 0`), and have the caller handle empty as "no such ref" explicitly.
 - A branch on a fallback value such as `|| echo unknown` assumes the left side prints nothing when
   it fails. Measure that assumption once, in a repository without the ref.
+
+### Applying part of a zero-context patch with `git apply --cached --unidiff-zero` puts a pure-insertion hunk on another line — build the intermediate content and place it in the index
+
+**Symptom:** To split the changes of one file across several commits, hunks of `git diff -U0` were chosen and only those applied to the index with `git apply --cached --unidiff-zero`. A hunk that only adds lines landed on a line other than the one intended. There was no error; it was noticed by reading the diff after the commit (2026-12, git 2.54, measured once).
+
+**Why (inferred):** A hunk with zero lines of context is placed by its line number alone, and a hunk that only adds lines has no removed line to match either. Leaving out an earlier hunk shifts the later hunks' line numbers by as many lines as that hunk would have moved, and git has nothing to correct the shift by, so the hunk lands shifted. The cause was not confirmed in the code.
+
+**How to apply:**
+- Before splitting, save the file in its final form outside the working tree.
+- Instead of choosing hunks, build "the content of the file as of that commit" (the base content with only that commit's replacements applied). Make it an object with `git hash-object -w <file>`, place it in the index with `git update-index --cacheinfo 100644,<blob>,<path>`, and commit. The working tree stays in its final form throughout.
+- After all the commits, compare `git show HEAD:<path>` with the saved final form using `cmp`. Read the diff of each intermediate commit by eye.
+- Whether the intermediate content compiles or passes its tests is not checked by this. To check it, take that content out into another working tree and run it there.
