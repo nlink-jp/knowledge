@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-08 (reuse of what a local server read, and thinking left out of the history)
+
+From setting up an agent runtime on a local thinking model, where every round waited as long as the first.
+
+- **llm-integration** (ja + en): a local inference engine may reuse what it read only when a request continues its previous input and whole output exactly, so a client that leaves thinking out of the history re-reads the prompt every round the model thought (42.5 s against 0.9 s with thinking sent back, measured without the agent); another engine for the same model reused it in every form (1.2 s); tell the cases apart with three requests sent straight to the server, and compare thinking by completion tokens, since engines count reasoning tokens differently.
+
 ## 2026-12-07 (`os.Root` and links inside the root)
 
 From an agent runtime's runbook store, which read a link to another file of the set as that file.

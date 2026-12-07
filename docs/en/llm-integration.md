@@ -1459,6 +1459,72 @@ agent uses it — one long conversation, resent every turn.
   × the per-token entry size, and check it against the entry sizes the
   server logs.
 
+### A local inference server may reuse what it read only for an exact continuation of its previous output — a client that leaves thinking out of the history re-reads every round
+
+**Symptom:** With a 26B-class thinking model on LM Studio's MLX engine
+(mlx-llm 1.15.2) behind an agent, every tool call took 47–50 s to the
+first token, although neither the system prompt nor the conversation had
+been changed (a prompt of about 17k tokens, 2026-12). Of four rounds one
+was fast (1.4 s), and it was the only one whose previous round had
+thought for 0 tokens. By the agent's own records, the system prompt and
+the declarations were the same as before in every round, and the history
+was only appended to.
+
+Two requests at a time were sent straight to the same server, without
+the agent, to tell the cases apart (a system prompt of about 16k tokens,
+one run each, time to the first token).
+
+| The second request | mlx-llm 1.15.2 | oMLX 0.8.0 |
+|---|---|---|
+| Continues the first; the assistant turn is its content only (no thinking) | 42.5 s | 1.2 s |
+| Continues the first; the assistant turn sends its thinking back as `reasoning_content` | 0.9 s | 0.7 s |
+| The first request again, unchanged | 42.4 s | 0.2 s |
+
+With the engine changed to oMLX and the same model loaded again, the
+agent's same four rounds took 27.8 s, 1.1 s, 2.9 s and 0.8 s.
+
+**Why:** The mlx-llm engine keeps what it has read (the KV cache) tied
+to the sequence "input, then the output generated for it". When a new
+request continues that sequence exactly, it reads only the rest. When it
+does not, a model whose saved result can be rewound is rewound to the
+common prefix and reused, and a model whose result cannot be rewound is
+read again from the start (read in the engine's source; that this model
+is one that cannot be rewound is inferred from the measurement that the
+same request re-read, and the value of that test was not checked). A
+thinking model's output holds its thinking. An ordinary
+OpenAI-compatible client leaves thinking out of the history, so the next
+request is "input, content", which does not continue the saved "input,
+thinking, content". oMLX keeps what it has read in blocks and reuses the
+blocks that match from the start (read in its source), so what precedes
+a difference at the tail survives.
+
+The entry "A local inference server's prefix cache is lost on one byte
+of the system prompt" is the case where the sender changes the start.
+This one happens when the sender changes nothing. That entry's
+"re-sending the identical prefix took 2 s" was measured on the model and
+server of that time, and does not hold for every pair of model and
+engine (the table's third row).
+
+**How to apply:**
+- When every round waits the same time, look in the server's log, before
+  suspecting the sender, for whether prompt processing starts from 0%.
+  Set it beside whether the previous round thought.
+- To tell the cases apart, send three forms straight to the server,
+  without the agent: a continuation without thinking, a continuation
+  with thinking, and the same request again. A long system prompt puts a
+  reuse and a re-read a second and tens of seconds apart.
+- Measure the condition for reuse per pair of model and engine. After
+  changing the engine, check which engine the loaded model is running on
+  (changing the selection left the loaded model on the previous engine
+  until it was loaded again).
+- Sending thinking back makes the request an exact continuation, but in
+  a client designed not to record thinking that is a design change.
+  Measure first whether the engine can solve it.
+- Engines count thinking tokens differently. On the same question oMLX
+  returned `reasoning_tokens` 337 against 2,336 completion tokens, and
+  mlx-llm returned 1,510 against 1,520. Compare amounts of thinking by
+  completion tokens.
+
 ### Set a retry bound by replaying the captured request — a mis-sampled token is not a one-off
 
 **Symptom:** A local model returned an empty completion (no text, no
