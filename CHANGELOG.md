@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-08 (a state display that called a worker that had just started unresponsive)
+
+From an agent runtime's release, where the check on a real machine met a display the documents did not describe.
+
+- **containers-and-infra** (ja + en): a display that tells alive from dead by a heartbeat needs a "just started" state; until the first heartbeat only the earlier process's is on disk, and its time must not be shown as the running process's. Measure what is shown right after an operation before writing it down.
+- **config-and-io** (ja + en): refuse an empty flag value at the command's entrance for every string flag, not flag by flag.
+
 ## 2026-12-08 (a named config file that is absent, and a hand-off field only the tests filled)
 
 From an agent runtime's release, where a mistyped `--config` started silently and a child process had never read its configuration.

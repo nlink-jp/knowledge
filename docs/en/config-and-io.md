@@ -640,6 +640,7 @@ the input gate allows relates to the separator breaks silently the day the gate 
 - Check that a named path is there before reading, and make its absence an error that names the path. Keep "absent means empty" in the reading function for the default location.
 - Put "named → check it is there" and "empty → the default location" in one function, and send every entrance that takes a configuration path through it (a flag, a subcommand, a spec handed to a child). `grep` the calls that pass a path straight to the reading function and check that none passes anything but the default location.
 - Refuse a flag given an empty value (`--config "$VAR"` with the shell variable empty), which is not the same as no flag. Ask the flag parser whether the flag was given; an empty value alone does not tell the two apart.
+- Do not write the refusal of an empty value flag by flag: apply it at the command's entrance, to every string flag that was given. After one flag was corrected the same shape was left in the others (an empty prompt flag fell into the interactive mode without a word; a finding of an independent verification, 2026-12). A check at the entrance also covers the flags added later.
 - In a compatibility note, do not write "drop the flag for the same behaviour". Where a file exists at the default location, it is then read. Only an empty file gives the same behaviour (a finding of an independent verification).
 
 ### A command that asks the configuration one thing does not load the whole of it and drop the error

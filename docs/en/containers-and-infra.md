@@ -411,6 +411,26 @@ becomes the lifetime of the daemon.
 
 Source: measurements before designing an agent runtime's resident worker (2026-11).
 
+### A display that tells alive from dead by a heartbeat needs a "just started" state — until the first heartbeat, only the earlier process's is there
+
+**Symptom:** A resident worker writes a heartbeat file on a tick of one second, and the command that shows its state sets the pid launchd runs against the heartbeat to say "running" or "not responding". In the check on a real machine before a release, for about a second after the worker was started the display said "not responding (last heartbeat 0s ago)" and pointed at the command that stops it. The worker was in the middle of a normal start.
+
+- It lasted about 1.3 seconds after a resume, and about 1.1 seconds after the restart a reload of the configuration causes.
+- The command that moves the configuration to its new shape ended by telling the operator to reload and then look at the state. Typed one after the other as told, they met this display.
+- The documents said that the display "can say 'not running' while the restart is waited for". That was written from reading the code, and the real machine showed something else. launchd started the `KeepAlive` job again within the same second, so the "not running" window was never seen.
+
+**Why:** The first heartbeat is written on the first tick after the start. Until then what is on disk is the earlier process's heartbeat (another pid), or nothing. The judgement had two outcomes, "its own heartbeat is fresh" and "anything else", and the table of states and controls had no row for "just started". The display also gave the earlier process's heartbeat time as this process's last heartbeat: "0s ago, and not responding", a sentence nobody can act on.
+
+**How to apply:**
+- A display that tells alive from dead by a heartbeat tells three things apart: its own heartbeat is fresh (running); it has no heartbeat of its own yet and the process started a moment ago (starting); anything else (not responding).
+- Make "a moment ago" the same length after which a heartbeat is stale. A process stuck in the middle of its start is then "not responding" after the same time.
+- Ask the OS when the process started (`ps -o lstart=`, read with the locale and the time zone fixed). When that cannot be read, take the strict side (not responding).
+- Do not put a value from a record another process left into the display as this process's. Say that it has no heartbeat of its own yet.
+- List every entrance that uses the same judgement and correct them together. Besides the display of the state there were the answers of pause and resume, and the code that waits to see whether a change is in effect. The waiting code does not give up at once on a starting worker as "not running": it waits for the first heartbeat within the wait it already has.
+- Before writing in a document what is shown right after an operation, measure it on the real machine with a small script that reads the state every 0.1 seconds. An order read from the code does not include how fast the OS restarts a job.
+
+Source: the check on a real machine before a release of an agent runtime's resident worker (2026-12).
+
 ### Under launchd, touching a protected folder stops the call until someone answers — grant access under launchd while someone is there
 
 **Symptom:** a program run by launchd that listed a protected folder (Documents, Desktop) without permission brought up a consent dialog, and the read did not return until it was answered. Left unanswered it had not returned after 3 min 53 s (longer was not measured). "Don't Allow" made it return `operation not permitted`, and from then on it failed in 30 ms without a dialog. TCC's log showed the dialog was for the binary's signing identifier.
