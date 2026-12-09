@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10 (two judgments started together, and a flag a test left on a shared command)
+
+From an agent runtime's release, where the risk review's two judgments were made to start together and the race-detector runs met an order-dependent test.
+
+- **llm-integration** (ja + en): measure each kind of backend before running two independent judgments at once (measured: 6% on a local server, 28% in total on Vertex, set by the difference in their lengths); wait for the cancelled one, and count a call as cut off by whether it was still running, not by the error's form.
+- **testing** (ja + en): a test that leaves a flag such as `--version` on a shared cobra command makes later `Execute` calls do nothing; put flags back in `t.Cleanup`, run with `-count=2`, and find the other test by pairs.
+
 ## 2026-12-09 (a sum of leniently read numbers that made a report unprintable)
 
 From the pre-release verification of a tool that aggregates agent transcripts, where a newly read time field could stop the whole report.

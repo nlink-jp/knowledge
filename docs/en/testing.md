@@ -2559,3 +2559,14 @@ happened to send none, so the strict check had never been exercised.
   the peer's implementation, is the fast way.
 - In a test environment with one implementation of the peer, such a check has not been shown to pass. When a
   peer of another implementation becomes available, run it once as far as a displayed frame.
+
+### A test that leaves a flag on a shared command lets later tests pass through — it passes once and fails when repeated
+
+**Symptom:** in a Go CLI (cobra), a test that checks an empty `-p ""` is refused passed with `go test -count=1` and failed only with `-count=3` or in the whole `-race` run (`-p ""` was accepted). Running the tests in pairs with `-count=2` showed it failing only after the test that checks `--version`. That test left `--version` set on the shared `rootCmd`, and every later `Execute` printed the version and returned without running anything (2026-12).
+
+**Why:** a cobra command is a package variable, and a flag's value and `Changed` survive from test to test. With `--version` set, cobra does not run the command, so the entrance's checks do not run either and no error comes back. It depends on order, so a single run may hide it, depending on how the tests fall.
+
+**How to apply:**
+- A test that gives a shared command `SetArgs`, `SetOut` or a flag puts the value back in `t.Cleanup` and sets `Changed` to `false`, including the flags cobra adds itself (`--version`, `--help`).
+- Run a package's tests with `-count=2` or more. A failure that depends on order shows up there.
+- When one test fails only on repetition, pair it with each test from `go test -list` and run each pair with `-count=2` to find the other one. A pair run with `-count=1` does not show what a test that runs later left behind.

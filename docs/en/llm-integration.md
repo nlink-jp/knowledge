@@ -2633,6 +2633,18 @@ wrote.
 - This is a different layer from stripping terminal controls for display. A runtime that makes text
   inert for its terminal still has to keep the shape of the lines its model reads.
 
+### Before running two independent judgments at once, measure each kind of backend — a local server got no faster, and the gain is only the difference in their lengths
+
+**Symptom:** an agent's auto-approval asked the model two judgments about one call in turn (one that does not see the conversation and one that does) and ran the call only when both approved. A change was made to start the two together to cut the wait. Measured first on a local OpenAI-compatible server (LM Studio, a small model), 10 runs of the same pair of requests: the median until both answers were in was only 6% shorter, and the one that answered first became 1.38 times slower (2026-12). The server was handling the requests nearly one at a time. Checked on a real machine against the cloud (Vertex), 21 reviews: the two spans overlapped in every one, the wait was about the longer of the two, and it was 28% shorter in total. How much it shrank was set by how far apart the two lengths were; where one took much longer, it hardly shrank.
+
+**Why:** sending both at once pays only when the backend really handles them side by side. A local inference server has few slots, or one, so the second waits for the first and also slows it. Even when they are handled side by side, the wait changes from the sum to the longer one, and when the two lengths differ a lot the gain is small.
+
+**How to apply:**
+- Decide by measuring each kind of backend. Fix the bar before running it: "the median until both are in is at least some share (say 15%) shorter", "the first answer's delay is within a bound", "the next request after a cancel is no slower". A kind of backend that does not meet it runs them in turn.
+- When one answer settles the outcome (one's no is the whole no), cancel the other and **wait for it to return** before returning the decision. Without the wait, records and statistics are written after the decision.
+- Count a call as "cut off" by whether it was still running when cancelled. The form of the error (whether it wraps `context.Canceled`) differs from backend to backend. One that had already answered (an unreadable answer included), and one stopped by the user's own cancel, are not cut off. An independent verification found every call that returned an error being counted as cut off.
+- When reporting how much the wait shrank, give the medians of both the sum and the longer one. An average alone hides that the pairs whose lengths differ a lot do not shrink.
+
 ## Documentation & licensing
 
 ### Never claim "fully offline" for tools running in an LLM session
