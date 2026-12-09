@@ -304,6 +304,36 @@ reproducing someone else's check it makes yours looser than theirs.
 
 Source: the document check of an MCP OAuth bridge (2026-12).
 
+### Numbers read leniently and summed as floats can reach +Inf, and Go's `json.Marshal` then refuses the whole report — bound them where they are read, to what the writer can write
+
+**Symptom:** An aggregating tool began to read a time field (milliseconds) from records another program writes. So
+that a drifting type would not cost the whole record, it accepted anything that read as a number, checked only that
+the value was above zero, and summed the values as `float64`. A file holding 300 records with `1.7e308` in that field
+made the sum +Inf; `json.Marshal` returned `json: unsupported value: +Inf`, and not one character of the report came
+out. The previous version, which did not read the field, printed its report from the same input. The independent
+verification before the release found it (measured, 2026-12, Go 1.27).
+
+**Why:** A JSON number has no limit on its size, and Go accepts any that fits a `float64`. Each value is finite and
+the sum still overflows. `encoding/json` cannot write ±Inf or NaN, and it does not drop the field: it fails the whole
+document (Go's documentation: `Marshal` returns an `UnsupportedValueError`; the message is the measurement above). The
+failure of one broken file becomes the size of the whole report. It is the disproportion of "Do not bind another
+party's display scalars to a strict type — one field's type drift makes the whole document unreadable", on the
+writing side instead of the reading side.
+
+**How to apply:**
+- Bound a leniently read number **where it is read, to what the writer can write**. In the case above: one or more,
+  and within an `int64` (the writer records a measured time as `int64` milliseconds and leaves the field out when it
+  did not measure — read in the writer's code). A value outside the range is treated as "not measured", and the
+  record itself is still counted.
+- The upper bound is also the reason the sum cannot overflow. With each value at most the `int64` limit (about
+  9.2e18), no real number of records reaches the `float64` limit (about 1.8e308) (arithmetic).
+- In the test, plant many odd values, not one, and check that **the report can be passed to `json.Marshal`**. With
+  one value the sum stays finite and nothing overflows (arithmetic).
+- A change that starts reading a new field can make the tool fail on input the previous version handled. For each
+  field added, check that input broken in that field alone still produces a report, as it did before.
+
+Source: the pre-release verification of a tool that aggregates agent transcripts (2026-12).
+
 ## Data retention
 
 ### A retention period is not a retention depth — ingestion lag eats into what you keep

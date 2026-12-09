@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-09 (a sum of leniently read numbers that made a report unprintable)
+
+From the pre-release verification of a tool that aggregates agent transcripts, where a newly read time field could stop the whole report.
+
+- **config-and-io** (ja + en): numbers read leniently and summed as `float64` can reach +Inf, and Go's `json.Marshal` then fails the whole document rather than the field (measured: 300 records with `1.7e308`, `json: unsupported value: +Inf`); bound the number where it is read to what the writer can write, and test with many odd values that the report still marshals.
+
 ## 2026-12-08 (a state display that called a worker that had just started unresponsive)
 
 From an agent runtime's release, where the check on a real machine met a display the documents did not describe.
