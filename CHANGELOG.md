@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 (a side call outside a turn that rode the main client)
+
+From an agent runtime's release, where automatic session titling first streamed into the TUI as the main answer and then, after a fix, sent a stale thinking level.
+
+- **llm-integration** (ja + en): a side call that runs outside a turn must not reuse the main model client, which carries the UI's stream observer and the "show thoughts" switch; derive a copy without the observer when it is called, not at startup, so runtime settings such as the thinking level are read as they are then (found by two independent verifications; checked with fake-server tests and a probe, not on a real terminal or a real model).
+
 ## 2026-12-10 (two judgments started together, and a flag a test left on a shared command)
 
 From an agent runtime's release, where the risk review's two judgments were made to start together and the race-detector runs met an order-dependent test.

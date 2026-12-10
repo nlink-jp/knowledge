@@ -2645,6 +2645,21 @@ wrote.
 - Count a call as "cut off" by whether it was still running when cancelled. The form of the error (whether it wraps `context.Canceled`) differs from backend to backend. One that had already answered (an unreadable answer included), and one stopped by the user's own cancel, are not cut off. An independent verification found every call that returned an error being counted as cut off.
 - When reporting how much the wait shrank, give the medians of both the sum and the longer one. An average alone hides that the pairs whose lengths differ a lot do not shrink.
 
+### A side call that runs outside a turn must not reuse the main model client — derive the copy when it is called, not at startup
+
+**Symptom:** an agent runtime gained an automatic call that titles a session after its first turn ends (nagent, 2026-12). Without a separate summary model configured, the summary use was the main client **itself**, holding the observer that streams to the screen (TUI) and the "show thoughts" switch. The existing side calls, such as summarizing a file, are called inside a turn while a tool runs, and only then does the TUI drop a side call's stream, so the problem had never shown. Titling is the first side call that runs between turns, and alongside the next one, and its thoughts, retries and chunks reach the TUI as the main answer. The pre-release independent verification found it by reading the code; a test with a fake server that streams thoughts confirmed that the main call reaches the observer and the copy's call does not (how it looks on a real terminal was not checked). The first fix made the copy of the main client **once at startup**; the second independent verification confirmed with a probe that the copy kept the thinking level of startup and still sent the old level after the operator changed it at runtime with `/thinking`. The record reads that a level the model refuses fails titling with a 400 and spends its single try (not reproduced with a real model).
+
+**Why:** the main client is not only the tool that makes calls; it also holds the way out to the screen and settings the operator moves at runtime. A side call may ride it only where the screen can tell its stream from the main one and drop it (a tool running inside a turn), and that rested on the UI, not on the client. A copy made at startup cuts the way out but freezes, at that moment, the settings that change at runtime.
+
+**How to apply:**
+- Call a side call that runs outside a turn (between turns, or alongside the next one) on a copy without the observer, not on the main client. In nagent it is made with `WithModel(...)` and then `WithThinking(main.Thinking(), ...)` (`titleClient` in `cmd/autotitle.go`). When the side use has a configuration of its own, use that as it is.
+- Derive the copy **when it is called** (for titling, when the turn ends), reading settings the operator can change at runtime (such as the thinking level) as they are then. It then sends what the other side uses riding main send.
+- List and check what the copy drops and what it keeps. In nagent the retry recorder and a child process's meter are shared; only the observer, the thoughts switch and the level are dropped.
+- Test both sides against a fake server: the main call's stream reaches the observer and the side call's does not, and after a switch like `/thinking` the new level is sent.
+- When adding a new side call, first ask whether it runs inside a turn or outside one. The existing calls may have been safe only because they were called inside a turn.
+
+Sources: nagent `docs/en/work/verification-v0.14.0-2026-12-10.md` (round 1 finding 1, round 2 finding A), design §26.17, and the AGENTS.md gotcha "A side call that runs outside a turn does not ride main's client".
+
 ## Documentation & licensing
 
 ### Never claim "fully offline" for tools running in an LLM session
