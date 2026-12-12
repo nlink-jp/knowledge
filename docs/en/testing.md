@@ -2037,6 +2037,7 @@ it decides between "one more full pass" and "narrow it and finish".
   only what should be excluded (hashes, UUIDs, CVE IDs). Put examples from both
   sides of the boundary — to exclude and to keep — in the test before writing
   the rule.
+- **When a fix adds an exception to a cutoff or a deadline, count the paths on which the exception stays true for good.** A third case (an agent runtime's resident worker, 2026-12): a rule cutting off a taken call after 24 hours also cut off calls still being followed. The fix was "a call something follows is not cut off", and holding a ledger entry's id counted as followed. The verification of the fix found that when the entry is there but does not read, the ledger's cleanup keeps it too (it judges by whether the JSON is valid), and the call never reaches an end state. Before the fix, the 24-hour cutoff had been the catch for this case. Write the exception's condition as the check the follower actually uses (whether it reads), not as the presence of a reference, and list in the tests, case by case, what ends the exception while it holds.
 
 ### A gate that only ever runs by hand needs a test of its own
 

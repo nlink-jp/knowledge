@@ -411,6 +411,27 @@ becomes the lifetime of the daemon.
 
 Source: measurements before designing an agent runtime's resident worker (2026-11).
 
+### Check a resident agent on the real machine without touching the real state — swap the same job name in with a test HOME, and leave none of the callers' settings behind
+
+**Symptom:** An entry point for "calls from outside" was added to a resident worker, and calls from a terminal, ssh, cron, a launchd job watching a file, and across a sleep were checked on the real machine (macOS 27.2, arm64, the logged-in user's domain, 2026-12). The real worker, configuration and state, `~/.ssh/known_hosts`, the crontab and `~/Library/LaunchAgents` were left unchanged. What was measured on the way:
+
+- `launchctl bootstrap` of the test plist under the same name right after `launchctl bootout` of the real job was refused with `Bootstrap failed: 5: Input/output error`. Once `launchctl print` no longer showed the job, it went in. `bootout` returns before its cleanup ends.
+- A plist outside `~/Library/LaunchAgents` loads with `launchctl bootstrap gui/<uid> <plist>` and ran as a `WatchPaths` job. `bootout` alone takes it out, and no file stays behind.
+- Over ssh to the same machine, `-o UserKnownHostsFile=<a test file> -o StrictHostKeyChecking=accept-new` recorded the host key in the test file only.
+- One line put in an empty crontab ran, and `crontab -r` made it empty again (`crontab -l` back to "no crontab").
+- To call on waking, a background loop read the wall clock every 2 seconds and stopped on a jump over 30 seconds. It noticed in the same second as the wake (`Wake` in the pmset log). The loop also ran during the DarkWake at the start of sleep (about 20 seconds), so the jump measured was 101 seconds from the end of that DarkWake, not the whole sleep.
+
+**Why:** A resident job is known by its name, so swapping it means "the same name, another plist". The callers' side (ssh, cron, a watching job) is where a check most easily rewrites the machine's settings, and a missed cleanup stays.
+
+**How to apply:**
+- Make a test directory and write there a plist copied from the real one with only `HOME`, the program's path and the log locations changed. `bootout` the real job, wait until `launchctl print` no longer shows it, then `bootstrap` the test one. To restore, `bootstrap` the real plist again and compare its SHA-256 with the one taken before.
+- Before taking the real job out, read whether any real work would stop meanwhile (a configuration or runbooks present).
+- Put the ssh host key in a test file and the watching job's plist in the test directory. Check that the crontab is empty before adding to it, and put it back once the result is in.
+- Detect waking by a jump of the wall clock. Make the threshold well above the tick, and long enough to be crossed when a DarkWake splits the sleep; ask the user for a longer sleep ("2 minutes or more").
+- Set the watcher before asking the user to sleep the machine (set after asking, it misses the wake).
+
+Source: the real-machine check of an agent runtime's "calls from outside" (2026-12). The figures are measured. That `bootout`'s cleanup is asynchronous was seen once; how many seconds it takes was not measured.
+
 ### A display that tells alive from dead by a heartbeat needs a "just started" state — until the first heartbeat, only the earlier process's is there
 
 **Symptom:** A resident worker writes a heartbeat file on a tick of one second, and the command that shows its state sets the pid launchd runs against the heartbeat to say "running" or "not responding". In the check on a real machine before a release, for about a second after the worker was started the display said "not responding (last heartbeat 0s ago)" and pointed at the command that stops it. The worker was in the middle of a normal start.

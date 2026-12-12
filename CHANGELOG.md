@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-12 (a resident agent checked on the real machine, and an exception that stayed true)
+
+From an agent runtime's release that added calls from outside to its resident worker.
+
+- **containers-and-infra** (ja + en): check a resident agent on the real machine without touching the real state — the same job name swapped in with a test HOME (an immediate `bootstrap` after `bootout` was refused with error 5 until the job was gone), a plist outside `~/Library/LaunchAgents`, a separate `known_hosts` for ssh, the crontab put back, and waking detected by a jump of the wall clock that a DarkWake can split (measured on macOS 27.2).
+- **testing** (ja + en): a third case for "the place of the fix is the place of the next defect" — an exception added to a 24-hour cutoff held for good when the entry it relied on was there but did not read; write the exception as the check the follower uses.
+
 ## 2026-12-10 (a side call outside a turn that rode the main client)
 
 From an agent runtime's release, where automatic session titling first streamed into the TUI as the main answer and then, after a fix, sent a stale thinking level.
