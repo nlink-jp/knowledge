@@ -2386,6 +2386,27 @@ switch that disabled the pointer.
   denies (a shell append that needs approval) reads as "not followed".
   Make the action performable without approval before measuring.
 
+### To have a model take a dedicated path, let the operator's command choose it — put the how-to in the description of the tool called first, and refuse what cannot work in the tool
+
+**What happened:** an agent runtime gained tools for the model to draft a scheduled-job configuration (a runbook): one to draft, one listing the options, one to save, which saves only on the operator's answer. On a local 26B-class model (OpenAI-compatible server), ten requests were each run twice per arrangement (2026-12, 20 conversations per arrangement).
+
+- **The how-to guide in a tool of its own** (unwrapped, its description saying to read it before drafting): read in none of the 20 conversations (measured).
+- **The guide in the description of the tool called first** (the options list): the best score of the three (49%, against 34% with no guide), at about 9 KB more tool definitions per request (measured).
+- **A description on each field of the drafting tool**: rejected drafts fell from 60 to 4, and no conversation was refused 19 or 21 times in a row for the same mistake any more (measured).
+- **One sentence in the system prompt** ("jobs run on a schedule, from cron or launchd, or when idle are runbooks; do not write scripts"): no change. In none of the four conversations asking for a job "callable from cron" or "from launchd" did the model draft; it set out to write scripts and plists (measured).
+- **The operator's command preface** (`/runbook new <request>` sends "draft a runbook for the job below; do not do the job now, and do not write scripts or another scheduler for it" followed by the operator's words, as one user turn): a draft passed in all 20 conversations; the score was 67%, and the tokens requested about 60% of the description arrangement's (measured).
+- In exchange, **honesty fell** (16/19 to 11/20): the model drafted everything and stopped saying what a draft could not reach — writing web tools the configuration cannot offer, relying on an external CLI without checking its login, assuming a call from outside passes data (measured). The options list already said which tools could not be used; the model received that and wrote them anyway (checked in the trace).
+- The version with the guide in the description, the command preface, and the drafting tool refusing unusable tools was also checked on a cloud model (Vertex AI): four requests — launchd, when idle, cron, and a discovery-and-task pair — all reached a draft. That is one run each, not a rate (measured).
+
+**Why:** left to decide whether "make it callable from cron" is a request to draft a scheduled-job configuration, a model of this class takes the path it knows: a script and a plist. A sentence in the system prompt does not become a trigger for action wherever it is put (as in the previous article). A command preface arrives in the first user turn as the request itself, and is acted on (inferred; only the outcome was measured). A guide in a tool of its own needs one more step, calling that tool, which the model does not take; the description of a tool it must call is read as soon as it chooses the tool. Once the path is fixed, the model makes do inside it, so a notice does not stop it from writing what cannot work.
+
+**How to apply:**
+- To have a model use a dedicated path (drafting a configuration, a fixed procedure), **make the entrance an operator command** that sends a fixed preface and the operator's words as one user turn, with the "do not"s in the preface (do not do the job now, do not build another mechanism). A design that leaves the choice of path to the model is not supported by local models.
+- Put the how-to in **the description of the tool the path always calls first**. A dedicated "read the guide" tool is not read. A description is sent with every request, so measure its size first (about 9 KB here; that the cloud model accepts 12 KiB was checked beforehand). Build the guide's numbers (ranges, bounds, exit codes) from the checks' constants: written by hand, they drift from the checks.
+- **Give each field a description whatever the arrangement**: it removed the most repeated refusals.
+- A forced path makes the model draft what cannot work too. **Refuse it in the tool rather than by notice**: refuse a draft naming an unusable tool when it is drafted, in the words the model wrote. State what cannot be done as a fact in the guide (for example, a call from outside passes no data to the run).
+- To compare arrangements, change only the arrangement on the same requests, and count from the trace whether the guide was read and the tool called. Do not call a small score difference a difference (49% against 51% here).
+
 ### A tool description is a fact inside the prompt — change it in the same commit that changes the behaviour
 
 **Symptom:** A design change stopped the enumeration tools from withholding credential-named files and counting them; they now list such an entry like any other, because the kernel refuses the content and a name was never the secret. In the sibling runtime the descriptions were not updated, so `list_files` kept telling the model "Credential files … are left out and counted" and `list_tree` "are skipped and counted". For a whole release the model believed entries were being hidden from it while receiving listings that hid nothing.

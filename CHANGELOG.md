@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 (a dedicated path chosen by a command, not by the model)
+
+From an agent runtime's release that taught its model to draft runbooks for the resident worker.
+
+- **llm-integration** (ja + en): to have a model take a dedicated path, make the entrance an operator command whose fixed preface and the operator's words form one user turn; put the how-to in the description of the tool called first, not in a tool of its own (read 0 of 20 times) nor the system prompt (no change); give each field a description; and refuse what cannot work in the tool, as a forced path lowers honesty (measured on a local 26B-class model, 20 conversations per arrangement; four requests checked once each on a cloud model).
+
 ## 2026-12-12 (a resident agent checked on the real machine, and an exception that stayed true)
 
 From an agent runtime's release that added calls from outside to its resident worker.
