@@ -1198,6 +1198,12 @@ place to fix, releasing the fix and raising the floor reaches every server.
   process. If an engine or container it started is cleaned up in a defer after `serve.Run`,
   hold SIGINT and SIGTERM outside it. Otherwise a second signal during the drain ends the
   process before the cleanup.
+  If the client closes stdin before it sends SIGTERM, `Serve` returns on EOF and lets go of the
+  signals, and the **first** signal arrives during the cleanup and cuts it. Measured in
+  data-toolbox-mcp by imitating that order (stdin closed, SIGTERM 1.5 s later): 2 of 3 containers
+  stayed Running (a real client's timing was not checked). Do not let go of the signals so that a
+  second Ctrl+C can get out; leave the way out to a bound on the cleanup and to SIGKILL (added
+  2026-12).
 - **Stop background jobs at the signal.** `serve.Run` stops the jobs only once `Serve`
   returns, which a call in flight delays by up to the shutdown grace. Meanwhile a freed runner
   takes a queued job and starts a resource only to remove it. `Stop` when the signal ctx ends.

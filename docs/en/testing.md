@@ -394,6 +394,19 @@ Source: an agent runtime's worker commands (2026-11).
 
 Source: an agent runtime's test cleanup (2026-12).
 
+### When a unit-test server reaches the real container runtime, every run leaves resources behind — point it at a binary that does not exist, and hold that on the syntax tree
+
+**Symptom:** an MCP server's unit tests built the whole server with its tools registered, and its workspace manager was built on a client that calls the real `podman`. A test comparing the answers through `_meta` and through the argument called a tool that starts a container. Both paths answered the same, so the test passed, and every `make test` left one container Running, pointing at a `t.TempDir()`. When it was found, ten had been running for about two weeks, their temporary directories long gone.
+
+**Why:** the test looks only at whether the answers match, not at what happened outside. Whether it reached an outside runtime does not show in its result.
+
+**How to apply:**
+- Give a server built in unit tests a client pointing at a binary that does not exist, so every path that reaches the runtime fails the same way. In the `cmd` layer, repoint the seam in `TestMain`.
+- Write a syntax-tree test that names the real client's constructor and fails when it appears in a `_test.go` file other than the opt-in integration files.
+- The same shape as "A test of a launchd-run tool must replace launchd".
+
+Source: data-toolbox-mcp (2026-12).
+
 ## Test design
 
 ### Mocks exercise the error path; nobody reads the sentence it produces

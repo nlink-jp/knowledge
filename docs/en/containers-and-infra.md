@@ -191,6 +191,43 @@ no exit, it looks like a slow start.
 - Confirm the removal for every way a run ends (normal, time limit, row limit, cancellation, cancellation right after the start) with an integration test against the real podman, and confirm it fails with the removal taken out.
 - In theory a gap remains: a `podman rm -f` sent right after the client died can arrive before a create podman's service is still processing (inferred; not observed). If it remains, write it down.
 
+### When a long-lived container's PID 1 ignores SIGTERM, every `podman stop` waits 10 seconds — remove a stateless container with `podman rm -f -t 0`, and look at the state of one found by name
+
+**Symptom:** an MCP server ran its work by `podman exec` in a long-lived container per workspace, started on `sleep infinity`. Its exit cleanup (`podman stop`, then `podman rm`) went one container after another, so it took 10 seconds times the number of containers. The client ended the server in the middle of it, and containers were left Running or Exited. A workspace whose container was left stopped could not be used until it was deleted: the server found the container by name and attached to it, and every `podman exec` failed with 125 (`container state improper`).
+
+**Why:**
+- The kernel applies no default signal action to PID 1. `sleep` has no handler for SIGTERM, so as PID 1 it ignores it, and `podman stop` waits `StopTimeout` (10 seconds by default) before SIGKILL. Measured (Podman 6.2.1, macOS): `podman stop` 10.12 s, `podman rm -f -t 0` 0.19 s, `podman stop` on a container started with `--init` 0.08 s.
+- `podman ps -a --filter name=` also returns stopped containers. `podman exec` enters only a running one, and answers 125 for a stopped or a missing one (measured).
+
+**How to apply:**
+- When the data lives on a host mount and the container holds no state of its own, remove it with `podman rm -f -t 0`: the wait protects nothing. `--init` works only for containers started from then on; `rm -t 0` works on the ones already running too.
+- Run the removals of several containers side by side, with a bound on the whole.
+- `podman rm -f` answered exit 0 for a container already gone (measured on Podman 6.2.1), so removing one container from two places does not fail.
+- Before attaching to a container found by name, read its state (`State` in `podman ps --format json`). If it is not running, remove it and start a new one.
+- When `podman exec` answers 125 in use, check the container's state. If it is not running, drop the handle and recreate it on the next call. Do not rerun the command by yourself: whether it ran part-way cannot be told. A script can exit 125 itself, so tell the two apart by the state.
+
+Source: data-toolbox-mcp's bug report and ADR-0015 (2026-12).
+
+### Do not judge a container shared by processes running side by side orphaned by its label alone — record the owner's PID and start time, read so every reader spells it the same
+
+**Symptom:** an MCP server runs one process per client session, side by side on one Podman. Containers whose cleanup never ran (the server was SIGKILLed) need a sweep at start, but removing every container with the shared label also removes the ones other sessions are using. The owner was recorded as its PID and its `ps -o lstart=` start time, and an independent review then found that `ps` writes the start time in the caller's time zone. One process read `11:19:56` in the default zone and `02:19:56` with `TZ=UTC` (measured on macOS). A server started from a shell with another `TZ` would have judged a live owner gone and removed its containers in use.
+
+**Why:**
+- A recorded start time matches only when writer and reader produce the same spelling, and `ps -o lstart=` changes with the locale and the time zone.
+- Linux procps prints `lstart` as a boot time derived from "now minus uptime" plus the process's start ticks (read from the procps and `/proc/stat` `btime` documentation; not measured by stepping a clock). If so, a clock step moves every process's `lstart`, and two calls may differ by a second.
+- Whether a process lives can be asked of the OS with `kill(pid, 0)`: ESRCH means there is none, EPERM that there is one owned by another user.
+
+**How to apply:**
+- Give the owner labels the meaning "ends with its owner", written only by processes that want it. Never remove a container without them (one meant to stay, or one made before the mechanism existed).
+- Judge in three values: alive, gone, unknown. Remove nothing on unknown (`ps` does not run, a label cannot be read).
+- On macOS read `ps -o lstart=` under `LC_ALL=C TZ=UTC0`. On Linux read field 22 of `/proc/<pid>/stat` (ticks since boot) paired with the boot id (`/proc/sys/kernel/random/boot_id`); count field 22 from the last `)`, since the command name may hold spaces and parentheses.
+- Remove by ID, not by name, so that a container just recreated under the same name is not caught.
+- When a container found by name has no living owner, recreate it rather than attach: attached, another process's sweep removes it in use.
+- Test on the real process table that the start time reads the same under another time zone; a fake process table cannot show the difference.
+- If the start time is read once and kept, read it apart from the first caller's ctx: a cancelled call's failure would otherwise stay for the life of the process.
+
+Source: data-toolbox-mcp's ADR-0015 and its independent review (2026-12).
+
 ## Virtual machines
 
 ### A real Linux guest with its own SPICE server runs under Podman on Apple silicon without nested virtualization
@@ -387,6 +424,7 @@ becomes the lifetime of the daemon.
   pid reuse — the start time survives exec and always changes with reuse.
   Reference implementation:
   [task-clock](https://github.com/nlink-jp/task-clock)'s live-run registry.
+  - Added 2026-12: read the start time so that writer and reader spell it the same. `ps -o lstart=` writes the caller's time zone (measured on macOS), and Linux procps' value moves with a clock step (inferred from its documentation). See "Do not judge a container shared by processes running side by side orphaned by its label alone".
 
 ### Leave launchd only to keep a process running — its timers count awake time, fold what was missed, and space restarts from the previous start
 
