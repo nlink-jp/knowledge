@@ -1166,6 +1166,42 @@ from a handful of measurements writes upstream's failure into the design as a "s
 - Before concluding "this tier cannot use it", re-measure against a target known to have data.
   A conclusion closed on two cases is a premise to doubt before it is recorded.
 
+### An official SDK's listing can silently drop items the response holds — compare it with the raw response
+
+**Symptom:** S3 returned three entries in a version listing — a version, a delete
+marker, a version — and the SDK handed over two. There was no error.
+
+**Why:** `service/s3` v1.119.0 of aws-sdk-go-v2 throws away the elements of a kind it
+has read so far each time a run of `Version` or `DeleteMarker` elements stops and
+starts again in the XML (measured against a fake server). S3 mixes the two kinds. The
+listing exists to find what was deleted or overwritten, so a missing entry changes
+the conclusion. Other versions of the SDK were not checked.
+
+**How to apply:**
+- For any listing API, have a fake server return the different kinds of element
+  **alternating**, and compare the count and the order. A test whose elements come
+  grouped by kind does not find this.
+- If they differ, leave signing and sending to the SDK and read the body yourself.
+- Where the response carries a count (`KeyCount` in `ListObjectsV2`), compare it with
+  what was read and fail on a difference. Never return a short list as a normal answer.
+
+### An SDK's "expired" also covers a renewal that could not connect — look at the cause inside before asking for a sign-in
+
+**Symptom:** Only the connection that renews an AWS SSO token had failed, yet the SDK
+returned `TokenExpiredError`. Judged by type alone, a network problem asks the user to
+sign in again.
+
+**Why:** `ssocreds` in aws-sdk-go-v2 wraps every failure to renew in that type, whatever
+the reason (read in the source; the connection failure was measured by renewing
+against an address that does not answer).
+
+**How to apply:**
+- Do not decide a credential error by its outer type. First see whether the wrapped
+  cause is a transport failure, or a 429 or 5xx from upstream. Answer "expired" only
+  when it is neither.
+- "Wait and retry" and "a person signs in" are different next actions for the caller, so
+  give them different codes. In an unattended run, retrying never fixes the second.
+
 ## Server implementation structure
 
 ### Build new Go MCP servers on the shared module — do not port a skeleton

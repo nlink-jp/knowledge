@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 (what an official SDK drops and mislabels)
+
+From the first release of a read-only MCP server for object storage.
+
+- **mcp-server-design** (ja + en): an official SDK's listing can silently drop items when two kinds of element alternate in the response — test with alternating elements and compare counts; and an SDK's "expired" can be a renewal that failed to connect — look at the wrapped cause before asking for a sign-in.
+
 ## 2026-12-12 (a dedicated path chosen by a command, not by the model)
 
 From an agent runtime's release that taught its model to draft runbooks for the resident worker.
