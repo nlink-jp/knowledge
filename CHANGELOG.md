@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16 (a judge that was never called, and a path read from elsewhere)
+
+From an agent runtime's release that lets calls from outside hand data to its resident worker.
+
+- **llm-integration** (ja + en): a correct result does not show that the auto-approval judge passed the action — the rule layer may have; try an action that changes something outside, on each model in use, and lean the judge with one narrow line in the operator's rulebook
+- **config-and-io** (ja + en): a relative path in a configuration is resolved by the process that reads it — it passed in a session and invalidated the whole set in a resident process started at `/`
+
 ## 2026-12-16 (a KMS permission for one bucket)
 
 From naming the missing permission in a read-only MCP server for object storage.

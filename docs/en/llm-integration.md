@@ -2345,6 +2345,31 @@ judge, because the rule tier stopped it first, so it measured nothing.
   missing fact made the judge escalate reads as well, which is "always
   ask" by another name.
 
+### Check that the judge lets an unattended run through with an action that reaches the judge, on each model in use — a finished result is no evidence of a judgment
+
+**Symptom:** for a resident agent's unattended runs, we checked that the auto-approval judge does not keep
+refusing a correct write to a target named by number (2026-12, measured). The first trial's job wrote its
+result to a file inside the project. Every file came out right, so we recorded "not refused" — but the record
+of decisions showed that the rule layer had passed every write and the judge was never called. With a job
+that adds a label through an MCP server standing in for an issue tracker, a local model approved 4 of 4, and
+the cloud judge sent 3 of 3 to a person: changing external state should be confirmed by the user. Unattended,
+that is a refusal, and the job failed.
+
+**Why:** an action the rule layer settles says nothing about the judge. And how readily "changes something
+outside" goes to a person differs by model, so passing on the local model does not mean passing on another.
+
+**How to apply:**
+- Do not judge by the result. Read the record of **who let it through** (rule, judge model, person), and
+  make sure first that the layer under test was called.
+- Try a job with one action that changes something outside. No real service is needed: a fake MCP server of
+  a few dozen lines over standard input and output is enough.
+- When it is refused, add one narrow line to the operator's rulebook that names the tool and the reason, and
+  measure again. Here "may be approved when the runbook asks for it; a label is easily removed" got 2 of 2
+  approved on the cloud model. The runs are few, and it is no guarantee. Try this before loosening the
+  judge's own instructions.
+- Before blaming the feature just changed, run the same job once without it. Here it was refused for the
+  same reason without the feature, so the feature was not the cause.
+
 ### A local model does not act on standing directives in the system prompt — a short line in the first user message reaches it, and the heading's standing sets the follow rate
 
 **Symptom:** In an agent runtime on a local LLM (26B class, an

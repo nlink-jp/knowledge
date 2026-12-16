@@ -829,6 +829,20 @@ call that, not the other way round. Accept what a terminal delivers — one pair
 backslash-escaped spaces, which is what dragging a file into the window types — and expand
 nothing.
 
+### A relative path in a configuration is resolved by the process that reads it, not where it was written — it passes in a session and is invalid in a resident process
+
+**Symptom:** a runbook drafted by a model in an interactive session had `project = "."`. The session's checks
+passed and it was saved. When a resident process started at `/`, launchd's default, read the same file, `.`
+was `/`, the check failed, and the whole set of runbooks became invalid (2026-12, measured on macOS).
+
+**Why:** a relative path has meaning only together with the working directory of whoever resolves it. When two
+processes read one configuration, passing in one does not mean passing in the other.
+
+**How to apply:**
+- Where several processes read a configuration, **refuse relative paths in the check at load**. At an entrance
+  that knows where it was written (a draft in a session), write them out as absolute paths before saving.
+- When trying a resident process by hand, `cd /` before starting it: that is the condition launchd gives.
+
 ### On APFS, a loop renaming a directory slows every open of a file on the volume — a slow walk may not be the walk's fault
 
 Measured on macOS 27 (APFS, 2026-11): while one process renames a directory back and forth as fast as it can (about 8,000 renames a second), every open of a regular file on the same volume — by any program — waits for a gap in the renames, about 155 ms each time. A walk of 201 files took 30 s against 8 ms, and `cat` of one file took 0.15 s. The directory renamed can be anywhere on the volume. Not slowed: listing a directory, `fstatat`, opening a directory, reading from a file already open. A loop renaming a *file* has no such effect. Read-only, write-only and event-only opens wait alike. The opens that wait pass together at the same gap: the same files opened 32 at a time took 1.1 s. At one rename every 100 ms there is no measurable effect. The kernel cause was not determined.
