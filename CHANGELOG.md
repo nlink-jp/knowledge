@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 (a KMS permission for one bucket)
+
+From naming the missing permission in a read-only MCP server for object storage.
+
+- **security** (ja + en): without `kms:Decrypt`, S3 gives an encrypted object's metadata and refuses only its content, so a successful `HeadObject` proves nothing about reading; and a policy that allows the key for one bucket's objects only
+
 ## 2026-12-16 (a shell that corrupts itself, and a check that passed over dead children)
 
 From an org-wide health check that crashed now and then near its end.

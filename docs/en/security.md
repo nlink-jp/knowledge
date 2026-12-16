@@ -793,6 +793,35 @@ exist cannot be triggered by a bug or a mistake.
   environment-variable override to debug builds. If the binary being launched
   holds a powerful credential, substitutability is a privilege-escalation path.
 
+### `kms:Decrypt` for S3 can be limited to one bucket — without it, metadata is readable and only the content is refused
+
+**Symptom:** a principal with only `s3:GetObject` read S3 objects encrypted with a customer-managed KMS key.
+`HeadObject` answers 200 and `GetObject` 403 `AccessDenied`, however often `s3:GetObject` is checked. A
+`HeadObject` that asks for the checksum is still a 200, and the checksum is missing without a word (all measured
+on 2026-12-16 with the aws CLI, us-east-1).
+
+**Why:** only the content has to be decrypted; metadata is returned without it. Allowing `kms:Decrypt` by the key's
+ARN alone also opens the content of every other bucket encrypted with that key.
+
+**How to apply:**
+- Besides the key's ARN, limit the statement to one bucket with these conditions
+
+  ```json
+  "Condition": {
+    "StringEquals": { "kms:ViaService": "s3.<region>.amazonaws.com" },
+    "StringLike": { "kms:EncryptionContext:aws:s3:arn": [
+      "arn:aws:s3:::<bucket>", "arn:aws:s3:::<bucket>/*"
+    ] }
+  }
+  ```
+
+- Write both bucket ARNs. The encryption context is the bucket's ARN for objects with an S3 Bucket Key and the
+  object's ARN for the others (AWS documentation). With these conditions both kinds were readable in the first
+  bucket and refused in another bucket using the same key (measured)
+- When checking permissions, do not count a successful `HeadObject` as "readable". Fetch content; one byte is enough
+- When writing the error: if the `HeadObject` just before succeeded, the encryption is KMS and only `GetObject` got
+  `AccessDenied`, name `kms:Decrypt`, not `s3:GetObject`
+
 ### A diagnostic dump is a superset of what it captures — derive its modes from the most protected thing inside
 
 **Symptom:** an LLM agent runtime gained an environment variable that writes
