@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 (a shell that corrupts itself, and a check that passed over dead children)
+
+From an org-wide health check that crashed now and then near its end.
+
+- **shell-scripting** (ja + en): macOS's bash 3.2 writes past its own table when a `< <(…)` inside a function lands on descriptor 256; most children it starts afterwards die, silently inside `$(…)` and `< <(…)`, and a check read that as "nothing found" and printed `[OK]` over a real violation (9 of 46 runs). Capture the output, look at the status, then read it. The earlier entry on per-file checks now says an external command also closes those descriptors.
+
 ## 2026-12-16 (what an official SDK drops and mislabels)
 
 From the first release of a read-only MCP server for object storage.

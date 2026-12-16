@@ -371,7 +371,8 @@ Writing the tests turned up a third case: awk could not open a document with a J
   returns.** One stays open per file: 94 were open at the 100th file, and 6 again once the function returned.
   The same loop outside a function does not grow (all measured). With `ulimit -n 256`, reading 300 files fails
   at the limit, and no document after that point is read. The inner loop simply gets no input, so nothing is
-  reported.
+  reported. (They are also closed when that shell starts an external command. The next entry covers the corruption
+  at descriptor 256, which happens even with room under the limit.)
 - **macOS awk under a UTF-8 locale stops reading a file at its first invalid byte** (the `towc` error). The
   conformance suite's invalid-encoding cases are exactly such files, so a link after the bad byte is never seen.
 - **git escapes a path containing non-ASCII characters by default** (`core.quotePath`, as git documents). No
@@ -389,6 +390,54 @@ Writing the tests turned up a third case: awk could not open a document with a J
 - Build each test in the shape of the real failure, and confirm it fails on the old code. Reproduce a
   failure that depends on file count by setting the limit inside the test — `( ulimit -n 256; check … )` —
   instead of relying on the limit of whichever shell runs it.
+
+### bash 3.2 corrupts its heap when a `< <(…)` inside a function lands on descriptor 256 — later children die silently, and a check reads that as "nothing found"
+
+**Symptom:** The org-wide health check sometimes printed `Trace/BPT trap: 5` or `Bus error: 10` near its end and
+counted a check that should pass as one failure (investigated 2026-12-16 with `/bin/bash` 3.2.57 on macOS 27.2.1).
+Nothing was wrong with the line that died. The damage came from the check before it: a function looping over
+about 125 repositories opened two `< <(…)` for each in the loop body, and held 265 descriptors at the end.
+
+The crash is the lesser problem; the worse case is when nobody sees it. With a violation placed in the last
+repository, the same check printed `[OK]` in 9 of 46 runs, with nothing on stderr.
+
+**Why:**
+- **Descriptors pile up.** A `< <(…)` inside a function stays open until the function returns or that shell starts
+  an external command. When the loop body is builtins only, every iteration adds to the pile. A `$(…)` in between
+  does not release them (measured).
+- **Descriptor 256 exactly overruns a table.** bash marks its open descriptors in a 256-byte table and grows it only
+  when the number is **greater than** the size. At 256 it does not grow, and writes the 257th byte (the direction of
+  the comparison was confirmed in the machine code of `/bin/bash`). Unlike "Too many open files" at the limit, this
+  happens however large `ulimit -n` is, and prints nothing at that moment.
+- **Most children the damaged shell starts then die.** A death inside `$(…)` or `< <(…)` prints nothing, and a
+  process substitution has no exit status to look at. Empty output looks the same as "no match".
+- Whether it dies depends on the heap layout, so it looks intermittent. A small script unrelated to the check, tried
+  over 49 layouts, broke in none with 200 or 240 substitutions and in 41 with each of 251, 252, 260 and 300. Occupying only
+  descriptor 256 with another file beforehand gave 0; the control, occupying 900 instead, gave 41.
+
+**How to apply:**
+- In a script that runs under macOS's `/bin/bash`, do not use `< <(…)` in a loop whose count can grow. Capture the
+  output, look at the status, then read it from a here-string.
+
+  ```sh
+  lines=$(list_items) || { echo "NOT checked: list_items exited $?" >&2; exit 1; }
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue   # empty output still gives one iteration
+    …
+  done <<< "$lines"
+  ```
+
+  A variable cannot hold NUL. Pass output such as `git ls-files -z` through `tr '\0' '\n'` (names containing a newline
+  are then not supported).
+- For a command where 1 means "no match", such as `grep`, separate status 1 from death by a signal (a value above
+  128). Count the latter as neither pass nor fail, and report it as NOT checked.
+- Once a child of a shell has died of a signal, do not trust that shell's later verdicts. Stop there and say which
+  check was in progress.
+- Hold the ban with tests: one that the script contains no `< <(`, and one that puts a violation at the end of more
+  than 256 inputs and confirms it is reported.
+- Before suspecting the line that died, look at what had piled up before it: where the damage is done and where it
+  shows are different places. When counting an intermittent failure, do not count only one name for the death
+  (counting `BPT trap` alone missed `Bus error`).
 
 ### Do not pick "the artifact just built" with `ls <glob> | tail -1` — version strings do not sort by age
 
