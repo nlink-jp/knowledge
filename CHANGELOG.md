@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17 (a registration that worked only in a terminal)
+
+From an MCP server that did not start because of how its `--config` was registered.
+
+- **mcp-server-design** (ja + en): a registration's `args` do not pass through a shell — show them as JSON, expand a leading `~/`, and say when a flag and its value arrived as one argument
+
 ## 2026-12-17 (read-only servers over three usage stores, and the GUIs that bundle them)
 
 From adding MCP servers to three record-keeping CLIs and releasing the GUIs that bundle them.

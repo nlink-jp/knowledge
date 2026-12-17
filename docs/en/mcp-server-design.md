@@ -1463,3 +1463,18 @@ The `abs_path` and sha256 returned earlier now pointed at another document.
 - Do not start it on the server's lifetime ctx either: cancelling the server would SIGKILL it before `Shutdown` asks it to close gently.
 - Send the cleanup (stop, close) of a request already sent detached from the cancellation (`context.WithoutCancel` plus a bound) and wait for its answer. Keep the state as "stopping" until the cleanup is sent and refuse a new start meanwhile; cleared first, a start that slips in is stopped by that stop.
 - Check the ctx before writing a file too (the previous entry).
+
+### A registration's `args` do not pass through a shell — a spelling that works in a terminal becomes different arguments
+
+**What happened:** a server that takes `serve --config <file>` did not start when registered in a client's JSON as `"args": ["serve", "--config ~/x.toml"]`, while the same command worked in a terminal (both measured on macOS). Two mistakes were stacked.
+- With the flag and its value in one element, all of it is one flag name. pflag (cobra) only says `unknown flag: --config ~/x.toml`, which looks exactly like the correct command.
+- With the elements separated, nothing expands `~`. The answer is `config ~/x.toml does not exist`, about a file that plainly does.
+
+**Why:** a client passes one element of `args` as one argument. In a terminal the shell has already split and expanded, so checking there never finds a mistake in the registration. Whether environment variables are expanded differs by client (nagent expands `$VAR` but not `~`; read in the code).
+
+**How to apply:**
+- Show **the `args` of a JSON registration** in the README, not only the command line. The flag and its value are separate elements, and the path is absolute.
+- For a flag that takes a path, the server expands a leading `~/`. It expands no other shell notation (`~user/`, `$HOME`); when a path that was not found is not absolute, the message says so.
+- When the name of an unknown flag contains a space, say to separate the flag and its value. In cobra, one `SetFlagErrorFunc` on the root command covers its subcommands (look at `GetSpecifiedName` of `pflag.NotExistError`).
+- Test by starting a child process without a shell, passing `"~/…"` and the joined argument as they are.
+- This is about startup arguments an operator writes. Tool arguments a model passes must still be absolute paths, as another entry says.
