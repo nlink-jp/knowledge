@@ -1464,6 +1464,24 @@ DSN — a URI, or a path whose part after `?` is settings — not a path.
 - Hand the database path over as the string of `url.URL{Scheme: "file", Path: p}` after making it absolute.
   Test with a directory name containing `?` and `#`.
 
+### SQLite keeps the `-wal` beside what a link leads to — resolve the link before looking for it, and make `busy_timeout` the first PRAGMA
+
+**What happened:** A reader that chose `immutable` by whether a `-wal` exists looked beside the database's path
+when that path was a symbolic link, and found none. SQLite keeps the `-wal` beside the file the link leads to,
+so while a writer was open its new rows were missing from the answer, with no error. The same tools opened the
+store with `journal_mode=WAL` and then `busy_timeout`. The first already needs a lock, so the wait was not in
+force yet, and an ingest that met a reader failed with `database is locked` (8 and 42 of 300 ingests in two
+tools, run beside readers; none after swapping the two; measured on macOS with modernc.org/sqlite, 2026-12).
+
+**Why:** Both times the caller assumed when and where SQLite takes its locks and puts its files.
+
+**How to apply:**
+- Resolve the path to the real file before looking for the `-wal` (`filepath.EvalSymlinks` in Go), and open
+  that same path.
+- Set `busy_timeout` before the first statement that needs a lock.
+- Test by opening through a link and seeing **the rows a still-open writer left in the WAL**. Test the wait by
+  opening while another connection holds the lock.
+
 ### Call an operator who stepped away with a BEL — tmux drops OSC 9, and Terminal.app discards it silently
 
 **Symptom:** An agent's TUI sat at an approval prompt for minutes to hours. A BEL and an OSC 9 desktop
@@ -1624,6 +1642,24 @@ unit and every source (flag, environment, file). Related, from the same sweep: a
 in the tool where it was found stayed unfixed in the six siblings it had been copied from, and
 in the *other* entry point of the same tool (config was fixed, flags were not). When a range
 check is corrected, grep the fleet for the old shape the same day.
+
+### If row times tell how current a store is, mark the rows of a run that may not finish — in the same transaction as the rows
+
+**What happened:** A tool that reads ingested data answered "when was this last ingested" partly from the times
+of the stored rows, because an older build's ingest leaves no other trace. That also counted the rows of a run
+that had read only a part, so such a run was made to write, at its end, "do not count up to here". Verification
+found the runs that never reach that end: one that was killed, and two partial runs that overlapped. Both made
+an incomplete store look current (2026-12).
+
+**Why:** A correction written at the end corrects only the runs that get there. The killed run is the one that
+needs it.
+
+**How to apply:**
+- Advance a "this build wrote here" mark inside the transaction that writes the rows. "Everything was read" is a
+  separate field, written only by a run that got to its end.
+- Take over the trace of an older build, which does not know the mark, **before** the next run writes anything.
+- Test a run that writes and never reaches its end, two runs that overlap, and an older build's trace followed
+  by a run that is cut short.
 
 ### Exclusive time bounds need different rounding directions when precision becomes coarser
 

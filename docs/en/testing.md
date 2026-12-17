@@ -992,6 +992,27 @@ or the other. The result is not guaranteed to be later than the instant you hold
   fails on a machine in any zone but UTC. A test with "now" fixed at one point missed the mistake in Japan time and
   caught it at UTC−10 (confirmed by mutation, 2026-12).
 
+### Some dates have no midnight — `time.Date(y, m, d, 0, …)` may return 23:00 of the day before, so begin the date at the clock change
+
+**What happened:** Three aggregation tools turned a date into a time with `time.Date(y, m, d, 0, 0, 0, 0, loc)`
+(Go). Where the clocks go forward at midnight (Chile, Cuba, Egypt), the date of the change was read as 23:00 of
+the day before. Ranges were an hour off, and a loop that went day by day fell back to the previous day and never
+ended. It cannot happen in Japan time.
+The fix brought a regression of its own. With a setting that moves the start of the day (to 23:00, say), a
+skipped start replaced by the clock change lies on **the next date**. The day was named after the instant it
+began, so one day vanished (2026-12, reproduced with made-up times; found by independent verification).
+
+**Why:** Go documents that for a time that does not exist it returns one that is correct in one of the two zones
+involved, and does not guarantee which.
+
+**How to apply:**
+- Have one function that says when a date begins. Read the answer of `time.Date` back as calendar fields; if it
+  is not the time asked for, the date begins at the change that `Time.ZoneBounds()` gives.
+- Name a day by the calendar date being counted, not by the instant it begins.
+- Test "the beginning carries the date, and the second before it carries the previous one" for every day in
+  several zones, with America/Santiago, America/Havana and Africa/Cairo among them, and a date left out altogether
+  (Pacific/Apia, 2011-12-30).
+
 ### Before restructuring a large function, record what the whole thing does as a characterization — re-run the test binary as a child process and script the outside service
 
 **Symptom:** in a Go agent runtime, the one function that assembled a session had grown to about 1,900 lines and 255 branches. Tests could not call it, so they copied its flow or read its source and matched strings. Nothing could judge "nothing changed" before restructuring it — a restructure that, with the type checker's help, rewrote 758 references to locals.

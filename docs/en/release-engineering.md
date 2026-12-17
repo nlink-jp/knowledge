@@ -580,6 +580,24 @@ checked.
 - Check the published side with the tap repository's content and the sha256 of the published zip (downloaded and
   hashed). A stale copy on a user's Mac is not a publishing defect.
 
+### When a CLI turns a silent success into a failure, a GUI that bundles it can go blank — compare exit codes of the published and new CLI before bundling
+
+**What happened:** A usage CLI took a source it could not read for an empty one and succeeded. It was corrected to
+ingest the rest and then return an error, which is right for a CLI. The two GUIs that bundle it ran "ingest, then
+read the figures" as one step and gave up on the figures when the ingest failed. Shipping the new CLI alone would
+have removed the figures from the screen of anyone with one unreadable location (2026-12, noticed before release).
+The check that compares `--json` output between the two versions passed throughout and did not find it.
+
+**Why:** Output is not the whole contract with a caller. The exit code is part of it, and a difference there shows
+only under conditions that fail.
+
+**How to apply:**
+- Before raising the bundled version, run **the CLI inside the GUI that is published now** and the new one under
+  failing conditions (a location that cannot be read, one that is missing, a broken configuration) and compare
+  exit codes. Two working builds do not show the difference from the published one.
+- For each condition that changed, decide what the GUI shows. When only a part failed, keep the other figures on
+  screen and say why beside them.
+
 ### Pin the version string explicitly when building something to bundle
 
 **Symptom:** a single Makefile line changed after tagging, and `git describe`

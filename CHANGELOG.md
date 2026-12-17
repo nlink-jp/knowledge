@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-17 (read-only servers over three usage stores, and the GUIs that bundle them)
+
+From adding MCP servers to three record-keeping CLIs and releasing the GUIs that bundle them.
+
+- **testing** (ja + en): some dates have no midnight, and `time.Date` may answer with 23:00 of the day before — begin the date at the clock change, and name a day by its date rather than by the instant it begins
+- **config-and-io** (ja + en): SQLite keeps the `-wal` beside what a link leads to, and `busy_timeout` must come before the first statement that needs a lock; a mark for rows of a run that may not finish belongs in the rows' own transaction
+- **release-engineering** (ja + en): a CLI that turns a silent success into a failure can blank a GUI that bundles it — compare exit codes against the published build under failing conditions
+
 ## 2026-12-16 (a judge that was never called, and a path read from elsewhere)
 
 From an agent runtime's release that lets calls from outside hand data to its resident worker.
