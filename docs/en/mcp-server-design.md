@@ -1478,3 +1478,25 @@ The `abs_path` and sha256 returned earlier now pointed at another document.
 - When the name of an unknown flag contains a space, say to separate the flag and its value. In cobra, one `SetFlagErrorFunc` on the root command covers its subcommands (look at `GetSpecifiedName` of `pflag.NotExistError`).
 - Test by starting a child process without a shell, passing `"~/…"` and the joined argument as they are.
 - This is about startup arguments an operator writes. Tool arguments a model passes must still be absolute paths, as another entry says.
+
+### A limit on one fetch that every call waits for belongs to the fetch — do not count it per call
+
+**What happened:** An S3 MCP server cut off fetching credentials after 90 seconds. The SDK's cache runs one fetch, has every call wait for it, and lets it go on when those waiting leave (read in its code). The limit counted from each call's ctx, so a new tool that always ends after 50 seconds, called again and again, never reached 90: every call waited for the same hanging fetch, and signing in again did not help (reproduced by an independent review with fake credentials). The first fix remembered when the fetch began and forgot it when a call saw the end. A fetch that ended while nobody waited left its time behind, and the next, **new** fetch was out of time as soon as it began (reproduced on a fake clock).
+
+**Why:** The limit says how long that fetch may run, not how long a caller can wait. When the calls that see shared work end are the ones that clear its state, an end that nobody saw is never cleared.
+
+**How to apply:**
+- Start the shared fetch in a goroutine of your own (`context.WithoutCancel` with the limit), and have that goroutine write the result, the limit and a "cut off" mark when it ends. A call only waits for the end or for its own ctx.
+- If the layer below still waits for a fetch you cut off, throw that layer away and read it again next time, also when no call was waiting at the cut-off.
+- Test on a fake clock (`testing/synctest`) at least: calls repeated on a fetch that hangs longer than one call, a fetch that is only slow, success and failure while nobody waits, fetching again after expiry, and many waiting at once.
+
+### A panic in a goroutine a handler started does not reach the server's recover — carry it back to the caller and panic again
+
+**What happened:** The shared module recovers a handler's panic, logs it and fails only that call. A tool that fetches in parallel ran each fetch in a goroutine the handler started. A panic there did not reach the recover and ended the process (reproduced with a fake store), losing the other calls that were running.
+
+**Why:** `recover` stops only a panic in its own goroutine. A goroutine the handler starts is outside the server's guard.
+
+**How to apply:**
+- In that goroutine, take the value with `recover` and send it back on the result channel. Swallowing it as an error of your own leaves nothing in the log to trace it by.
+- In the caller's goroutine, wait for everything started, clean up what was written, then `panic` again with the value. The server's guard then logs it and fails that one call, as for any other tool.
+- Test with a fake dependency that panics: `Run` panics with the same value, the cleanup is done, and no fetch is left running.

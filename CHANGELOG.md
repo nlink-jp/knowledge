@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-18 (fetching many objects in one call)
+
+From an object-storage MCP server that gained a tool fetching many objects at once.
+
+- **mcp-server-design** (ja + en): a limit on one fetch that every call waits for belongs to the fetch, not to each call; a panic in a goroutine a handler started does not reach the server's recover — carry it back and panic again
+
 ## 2026-12-17 (a registration that worked only in a terminal)
 
 From an MCP server that did not start because of how its `--config` was registered.
