@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-18 (a judge that approved without confidence)
+
+From an agent runtime whose unattended runs had a skill's network access refused by the auto-approval judge.
+
+- **llm-integration** (ja + en): when the judge refuses with "approve, not confident", measure the rulebook's wording before adding facts to the judgment; keep the judge's reason out of a denial the model reads unwrapped
+
 ## 2026-12-18 (fetching many objects in one call)
 
 From an object-storage MCP server that gained a tool fetching many objects at once.

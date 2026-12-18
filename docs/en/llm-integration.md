@@ -2370,6 +2370,41 @@ outside" goes to a person differs by model, so passing on the local model does n
 - Before blaming the feature just changed, run the same job once without it. Here it was refused for the
   same reason without the feature, so the feature was not the cause.
 
+### When the judge "approves, but not confidently", measure the rulebook's wording before adding facts to the judgment — and keep the judge's reason out of the denial text
+
+**Symptom:** In an agent runtime's unattended run (`-p`), the auto-approval judge kept refusing a command
+in which an installed skill fetched public data (2026-12, measured). The judge answered "approve", but
+with a confidence of 0.72–0.78, short of the 0.80 bar. The operator's rulebook had one broad line, "network
+access by skills for reference is low risk". The judge applied another line of the same rulebook, "do not
+underestimate tools that access the target directly", to the operator's own bucket and to public data as
+well. A small local model (OpenAI-compatible server) was made to judge only, in four arms (3 operations that
+should pass, 5 that should stop, twice each):
+- rulebook as it was: 1 of 6 passed.
+- rulebook made concrete (the place, what it does, and the exclusions: joined commands, an argument that
+  changes where it connects, sending data): 6 of 6 passed, and 0 of the 10 that should stop.
+- only fact lines added to the judgment ("installed skills directory", "network access requires declaring
+  write"): 3 of 6. A command whose endpoint was replaced got "approve 0.78" both times.
+- the concrete rulebook plus the fact lines: the same as the rulebook alone.
+
+Also, the unattended denial said only that nobody could approve, so the main model's final answer gave the
+wrong cause: "the network was blocked".
+
+**Why:** The judge settles a call that hovers near the bar by the concrete words of the rulebook. A fact
+line the runtime adds lifts good and bad calls alike, so without a rulebook that names the exclusions it moves
+the negatives towards the bar. In many runtimes a denial reaches the model unwrapped, trusted as the
+runtime's own word. The judge's reason is model text written after reading untrusted arguments, so putting
+it there puts outside text on the instruction channel.
+
+**How to apply:**
+- When the judge refuses with "approve, not confident", make the rulebook concrete first: which place, what,
+  how far, and the exclusions. Read it for contradicting lines too. Measure with as many should-stop cases.
+- Add facts to the judgment only when, measured after the rulebook is fixed, they add something. Never alone.
+- An unattended denial names the **kind** of cause in the runtime's fixed sentences (no approval mode, the
+  judge did not approve, not confident enough (with the numbers), the judge failed, only a person may
+  approve). The judge's own sentence goes to the operator's line and the record only.
+- Write a confidence below the bar cut, not rounded: 0.795 reads "0.80, 0.80 needed".
+- Few runs, one model. Measure again on another.
+
 ### A local model does not act on standing directives in the system prompt — a short line in the first user message reaches it, and the heading's standing sets the follow rate
 
 **Symptom:** In an agent runtime on a local LLM (26B class, an
