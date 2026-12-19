@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19 (a record kind the extraction missed, and a call beside the loop)
+
+From a transcript-aggregation CLI catching up with seven versions of an agent runtime.
+
+- **llm-integration** (ja + en): to the entry on timing tool calls from a transcript — list record kinds from both the source and a count of real records (an extraction of every writing call still missed one), hold closed word sets against the writer's code rather than its design, and do not take the record of a call that runs beside the loop as a time boundary
+
 ## 2026-12-19 (an estimate that refused what would have fitted)
 
 From an agent runtime that moves a conversation to another model.
