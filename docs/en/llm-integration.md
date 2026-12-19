@@ -225,7 +225,15 @@ appeared to hold. An n=1 conclusion from a probe that was not representative.
   be **derived as the remainder**. When it is the only unwritten bucket the
   remainder is exact, and "derived" is the right label rather than a failed
   checksum. A total *below* the sum is never derived — it stays a failure.
-- `toolUsePromptTokenCount` bills at the input price and is never cached.
+- `toolUsePromptTokenCount` bills at the input price and is never cached —
+  **but not for every tool**. The Vertex pricing page's grounding table says
+  input tokens provided by Google Search grounding are not charged, while URL
+  context's are billed as input. The bucket does not say which tool filled it,
+  so split the charge by **the tools the call enabled** (a call that enabled
+  only search: $0). A usage-aggregation tool that priced the bucket at the input
+  price throughout kept doing so for three months, until a pre-release
+  independent review read that sentence (usage-aggregation CLI, 2026-12; on
+  real data a search call's bucket was always 0, so no amount differed).
 - Upstream, when the producer adds the missing bucket to a persisted record,
   **write it always, zero included — no `omitempty`**. Key absence is then the
   one signal a consumer has to tell a pre-change record (derive the remainder)
@@ -396,6 +404,12 @@ confuses anyone reconciling the two.
 - Make **zero unpriced records on real data** part of done for a new model
   (run the `doctor` / `reprice --dry-run` equivalent against real transcripts).
   Passing tests do not close it.
+- A model id need not carry its generation (`gemini-helium` is a row of the
+  pricing page's Gemini 4 table). Decide a generation's rules — the cached-input
+  ratio, a charge that only a footnote names — by **which table of the pricing
+  page lists the model**, not by an id prefix (`gemini-4-`), and search the code
+  and docs for places that tell the generation by prefix (usage-aggregation CLI,
+  2026-12).
 - For a promotional price, read the **footnote on how it is provided**
   (a discount, or a credit back). If it is a credit back, say in user-facing
   docs that the table's figure is net and how it shows on the invoice. If an

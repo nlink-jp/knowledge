@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19 (a grounding charge that was never there, and a model id without its generation)
+
+From adding a new Gemini model to a usage-aggregation CLI's price table.
+
+- **llm-integration** (ja + en): `toolUsePromptTokenCount` is charged by tool — what Google Search grounding fed back is free, URL context's bills as input; tell a generation's pricing rules by the table a model is listed in, not by its id prefix
+
 ## 2026-12-18 (a judge that approved without confidence)
 
 From an agent runtime whose unattended runs had a skill's network access refused by the auto-approval judge.
