@@ -1825,6 +1825,22 @@ most recent messages — exactly that round.
   quote each file's last line makes the answer checkable against the
   files alone.
 
+### Correct the judgments made from the estimate alone by the ratio to the last request's count — with many tool declarations, "bytes ÷ 3" came out at 1.4 times the count
+
+**Symptom:** In an agent runtime, the check of whether a conversation could move to a local model with a shorter context length refused switches that would have fitted (2026-12). The estimate of the fixed part (the system prompt and the tool declarations) was 1.35–1.41 times the server's count (estimated 43.9k against 32.4k counted in a session with many MCP declarations; 19.7k against 14.0k with fewer). Whether a compaction could get under the threshold was decided on the same estimate, and compactions that would have worked were given up.
+
+**Why:**
+- The estimate is deliberately conservative (bytes ÷ 3) so that compaction starts early. While the trigger is judged on the server's count, a conservative estimate only shrinks a little early.
+- In the judgments made from the estimate alone (does it fit as it stands, can a compaction get under, how much of the tail to keep), the conservatism works straight toward refusing and giving up.
+- JSON tool declarations carry more bytes per token than conversation text. When declarations make up most of the request, a conservative ratio is further off.
+
+**How to apply:**
+- For each main-loop request, keep the ratio of the server's count for it to the estimate made before sending it, and apply it to the judgments made from the estimate alone. The compaction trigger stays on the count.
+- Do not take the ratio from a count under half its estimate (a server that counts only what it did not have cached — the same line as two entries above). Hold it within a range (e.g. 0.5–2), and do not correct until something has been counted.
+- To correct on the judgment's side, divide the window by the ratio (estimate ≦ window ÷ ratio) rather than changing the pure sizing functions: the units then agree. Watch for double correction (a corrected size against a corrected window) and for mixing a corrected and an uncorrected term.
+- When judging whether to move to another model, add a margin (e.g. +0.1, up to 1) to the ratio the earlier model measured: tokenizers differ between models. Replace it once the new model has counted.
+- On a profile that triggers compaction on the request about to be sent (two entries above), apply the same ratio to the estimate of the first round with no count yet. Leaving it out compacts, in its first round, a conversation the switch had judged to fit (found by an independent verification).
+
 ### Distinguish summary verification labels from source field values
 
 **Symptom:** A local LLM summarized a short conversation while retaining a

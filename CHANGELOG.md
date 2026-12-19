@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19 (an estimate that refused what would have fitted)
+
+From an agent runtime that moves a conversation to another model.
+
+- **llm-integration** (ja + en): correct the judgments made from the estimate alone — does it fit, can a compaction get under, how much tail to keep — by the ratio of the last request's count to its estimate; with many tool declarations bytes ÷ 3 ran 1.4 times the count; add a margin when judging a move to another model
+
 ## 2026-12-19 (a cancel that came too early, and a white render on the GPU)
 
 From moving an image-generation CLI to a newer version of the C library it links through cgo.
