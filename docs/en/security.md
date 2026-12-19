@@ -1623,6 +1623,24 @@ run's "decision" is not a person's.
 
 Origin: nagent v0.4.0's pre-release verification (2026-12).
 
+### Do not defend against same-user agents runtime by runtime — state the trust boundary, and for real separation run as another OS user
+
+**Symptom:** A platform for a virtual workforce that runs around the clock (2026-12, unpublished) protected the supervisor's approval from agents with a passphrase typed at the terminal for each approval (never stored) and a control interface where an agent's credential can propose but not approve. An independent pass pointed out that an agent running as the same OS user could rewrite the platform's files (the passphrase hash, the pending changes, the configuration, the keys) and approve without going through that interface. The first decision was to make a sandbox in the agent's runtime that blocks writes to the platform's directories a stated precondition in the README, and to watch for outside rewrites while the platform runs. On the maintainer's decision both were withdrawn.
+
+**Why:**
+- Each runtime is stopped differently, and the list never ends. Claude Code's sandbox covers only the commands of Bash, PowerShell and Monitor; Read, Edit and Write run outside it and are governed by permission rules and the permission mode, and hooks and local MCP servers also run outside it with the user's own access (read in Claude Code's documentation, 2026-12). Every other runtime differs again.
+- It protects little. A process running as the same OS user already holds all of that user's files and credentials. Rewriting the tool's files to approve is a small part of the power it already has (writing to outside services as the user, for one).
+- A watch that detects rewrites only while the process runs is empty again after a restart. A mechanism that looks like protection without fully protecting leaves the belief that the files are protected (inferred).
+
+**How to apply:**
+- State that the tool protects only operations through its own control interface, and split those by credential (for example, an agent's credential can propose but not approve; the passphrase is never stored).
+- State that everything else running as the same OS user (agents, scripts, a person's own actions) is outside the trust boundary. Write no per-runtime defences into the design or the README: controlling those is the job of each runtime and of the user's environment (if something should not be used, stop it in the runtime; do not seal it off inside the tool).
+- State that real separation means running the tool as a different OS user. The OS then protects its files from every runtime, with nothing to do per runtime.
+- Do not add an incomplete protection such as a watch for rewrites that works only while the process runs.
+- Registered parts and MCP servers that run as the same OS user are inside the boundary: say that registration is trust, not a guarantee the OS enforces. Narrowing what the tool hands to a part limits only what it hands over.
+
+Origin: the design of a virtual-workforce platform (2026-12-19, boundary changed on the maintainer's decision).
+
 ## Sandboxing & path containment
 
 ### Bound an agent's shell with the kernel's cage, not with text rules — a declaration selects a cage, a rule can only escalate

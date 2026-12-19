@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19 (defences against agents that run as the same OS user)
+
+From the design of a virtual-workforce platform.
+
+- **security** (ja + en): do not defend a tool's files against same-user agents runtime by runtime (Claude Code's sandbox covers only shell commands; Read, Edit and Write follow permission rules) — state that only operations through the tool's own control interface are protected, put everything else of the same OS user outside the trust boundary, add no watch that works only while the process runs, and treat registered parts as trust; real separation is another OS user
+
 ## 2026-12-19 (a platform designed around its first means)
 
 From the design of a virtual-workforce platform.
