@@ -418,6 +418,47 @@ answer, and every answer becomes design.
   same way again.
 - Organization rule: [ADR-029](https://github.com/nlink-jp/.github/blob/main/adr/029-design-before-implementation.md).
 
+### Do not design a platform around its first means — write the rules into the port contracts, and make the first means an example part that meets them
+
+**Symptom:** A platform for a virtual workforce that runs around the clock
+(2026-12, unpublished) had Slack as its first output. The design was written
+as "what would Slack need": the bot's permissions, its history limits and how
+replies and reactions come back went into the platform's sections, and
+measuring Slack's permissions and history became a condition of approving the
+platform design. On the maintainer's correction it was rewritten as a core
+plus three connection ports (input, output, hands) (from the design
+documents' revision record).
+
+**Why:** Written around its first means, the platform cannot tell that
+means's circumstances (its unit of permission, its rate limits, how its
+return path works) from its own rules. Each new means forces a rethink of
+which rules belong to the platform and which to the first means. And until
+that means is prepared (an account, permissions, its terms checked) the
+platform design cannot be approved, so the platform moves at the pace of one
+means (inferred; after the rewrite the Slack measurements left the platform
+design phase and moved to the phase before the first worker runs).
+
+**How to apply:**
+- Define the platform as a core plus standard connection ports (for example
+  input, output and hands). For each port, fix the shape of its parts and its
+  contract (what they receive, what they return, which credentials they hold).
+- Write the platform's rules — how credentials are split, how the
+  supervisor's identity is treated, not turning one's own output into
+  stimuli, rate limits — into the port contracts, not into the section of any
+  one means. They then apply the same way to every means.
+- Describe the first means, in a section of its own (an appendix), as an
+  example part that shows how it meets the contracts. Even a part shipped with
+  the platform talks only through the contract and takes no shortcut into the
+  core.
+- Move measurements about a particular means (permissions, limits, terms) to
+  the phase where that means is first used; they are not a condition of
+  approving the platform design.
+- A check: when a product name appears in a platform section, ask whether the
+  sentence is an example of a contract or belongs in that means's section.
+
+Origin: the design of a virtual-workforce platform (2026-12-19, rewritten on
+the maintainer's correction).
+
 ### Changing a borrowed machine's state needs the change and its removal stated first — "harmless" is not a reason to leave it
 
 **Symptom:** At the same project's withdrawal, the development Mac held Launch

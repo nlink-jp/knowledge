@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19 (a platform designed around its first means)
+
+From the design of a virtual-workforce platform.
+
+- **development-process** (ja + en): define a platform as a core plus standard connection ports, write the platform's rules into the port contracts, describe the first means only as an example part that meets them, and move measurements about a means to the phase that first uses it
+
 ## 2026-12-19 (a record kind the extraction missed, and a call beside the loop)
 
 From a transcript-aggregation CLI catching up with seven versions of an agent runtime.
