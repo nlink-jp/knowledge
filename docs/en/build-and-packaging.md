@@ -82,6 +82,19 @@ from the observed behaviour; the toolchain source was not read).
 - The Homebrew formula template declares no minimum macOS, so on an older OS the tool installs
   and then fails to start. State the minimum OS in the README.
 
+### A C library's cancel may act only while it is executing — a cancel before the start is dropped, and the canceller holds the lock
+
+**Symptom:** A CLI that calls an image-generation library through cgo (2026-12) moved to a newer library version. The independent pre-release check read that a cancel arriving just before a render started did not take: the render, including a first-time model load, ran to the end. The library's cancel function returns without doing anything unless an "executing" flag is set, and the library clears the cancel flag at the end of every run. The Go side called the cancel once from a goroutine waiting on `ctx.Done()`, and called a "reset the flag" function before each render. For the same reason that call did nothing either. The fix repeated the cancel until it landed. The second check then pointed out that the cancel function holds the library context's lock, and the cleanup did not wait for the goroutine to finish. So the cleanup's call that detaches the progress callback could fail with "busy". A failed detach leaves a freed `cgo.Handle` registered for the callback, and a stray cancel could reach the next render. The same window existed when the old version called the cancel once. Both points were confirmed by reading the library's source. A real-library test confirmed that a cancel before the start and one during the load both stop the render.
+
+**Why:** A library that builds cancellation as a signal to the running work drops a signal sent before the work begins. Go's `context` reports cancellation at any moment, so bridging it with a single call loses the cancels that fall in that gap. A canceller that takes the library's lock is a separate thread that competes with the cleanup.
+
+**How to apply:**
+- Read in the library's source in which states its cancel and reset functions take effect. "Does nothing unless executing" may be missing from the header comment.
+- Check `ctx.Err()` before a long C call, and do not start if the context is already cancelled. Once the call has started, repeat the cancel at an interval until it returns. Once one lands it stays, so the repetition matters only at the start.
+- Clean up only after the canceller goroutine has finished: wait on a channel it closes when it exits. Check the cleanup's return value and, if it fails, keep the handle rather than free it. Never leave the library holding a freed handle.
+- A `cgo.Handle` is an integer. Pass it to C as `uintptr_t` and convert it to `void*` on the C side. Converting it to `unsafe.Pointer` in Go makes `go vet` (with the cgo build tag) warn about a possible misuse of `unsafe.Pointer`. A plain `go vet ./...` without the tag does not see the file.
+- Test against the real library: a context cancelled before the start, a cancel just after the start, and a cancelled run that finishes in under half the full time.
+
 ### When lowering an app's minimum macOS, run the existing measurements unchanged on the older OS, and check every place that states the floor against one another
 
 **Symptom:** A Swift GUI app that changes menu bar spacing had its minimum OS lowered from 27 to 26 (2026-11). It had
@@ -256,6 +269,19 @@ every check passes.
 - Once the setting is known not to reach, switch to fixing the place of the cause (a patch, an
   upstream report). Enumerating the unreached cases on your side and refusing them means carrying
   a copy of the dependency's exemption list.
+
+### When a GPU renders pure white, look for the upstream issue first, and test a workaround one part at a time
+
+**Symptom:** A model being added to an image-generation CLI (2026-12) produced only pure-white images on the Apple GPU (Metal). The quantization format made no difference, so the first conclusion was "an upstream defect with no workaround", and the model's registration was removed. The user asked about upstream, and a search found a closed issue with the same symptom. It blamed half-precision overflow of an intermediate value and gave a workaround of passing two scale flags together. Testing them one at a time showed that enabling flash attention alone fixed it. The scale flag did nothing without flash attention, and the other flag was read only on the flash-attention path. The upstream distributor's other quantized file stayed white even with flash attention (all measured).
+
+**Why:** "An upstream defect" is not a conclusion. It is the prompt to check whether upstream has a record of it. A workaround in an issue often combines several changes, and its author may not have isolated which one works. Taking the combination as written brings unneeded settings into the product. It also hides that the effective part may work through a side effect of some other setting.
+
+**How to apply:**
+- Once a fault looks like the dependency's, search its issues by the symptom's words, closed ones included, and reproduce any workaround locally.
+- Turn each part of the workaround on and off by itself and adopt only what works. Record the combinations that did not work too.
+- If the part that works is a setting a particular model needs, put it in the model's definition instead of asking users to remember it. When a user turns it off explicitly, do not override them: warn and say why.
+- Another distribution of the same model (another quantization or distributor) is not guaranteed to be fixed by the same workaround. Check each one.
+- When the fix is found, correct the design document that said "cannot be fixed" in the same release.
 
 ## Build environment & artifacts
 

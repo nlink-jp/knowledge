@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-19 (a cancel that came too early, and a white render on the GPU)
+
+From moving an image-generation CLI to a newer version of the C library it links through cgo.
+
+- **build-and-packaging** (ja + en): a C library's cancel may act only while it is executing — check the context before the call, repeat the cancel until the call returns, and clean up only after the canceller has stopped; pass a `cgo.Handle` to C as `uintptr_t`
+- **build-and-packaging** (ja + en): when a GPU renders pure white, look for the upstream issue first and test its workaround one part at a time — one setting alone fixed it, and it belongs in the model's definition
+
 ## 2026-12-19 (a grounding charge that was never there, and a model id without its generation)
 
 From adding a new Gemini model to a usage-aggregation CLI's price table.
