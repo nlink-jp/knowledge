@@ -1202,6 +1202,141 @@ against an address that does not answer).
 - "Wait and retry" and "a person signs in" are different next actions for the caller, so
   give them different codes. In an unattended run, retrying never fixes the second.
 
+### Socket Mode drops a notice after about 6 minutes — deduplicate by `event_id`, and read again with the bot token on every reconnection
+
+**Symptom:** Before designing an MCP server that uses Slack as a bot, together with a
+connector that watches for replies and reactions, how Socket Mode delivers was measured
+(2026-12; one internal app, a private channel holding only the bot and one person). With a
+connection that sent no acknowledgement, one reply produced the same notice four times: at
+0 s, about 3.5 s, about 67 s and about 6 min 10 s (`retry_attempt` 0–3, `retry_reason:
+timeout` from 1 on). Nothing more arrived in the roughly 3 minutes until the connection
+closed by itself. `envelope_id` changed on every resend; `payload.event_id` stayed the same.
+A reply added while no connection was open did not arrive when a connection was made
+2 minutes later; it arrived about 6 minutes after the reply, as the third resend
+(`retry_attempt: 3`). After an 8-minute gap, nothing arrived in 4 minutes of waiting, and
+the reply could be read only with the bot token through `conversations.replies`. The
+app-level connection token (`xapp`) could neither read nor write: `chat.postMessage` and
+`conversations.replies` returned `not_allowed_token_type`; `conversations.history`,
+`reactions.get` and `reactions.add` returned `invalid_auth`.
+
+**Why:** Socket Mode is not a queue. It resends on a fixed schedule, and a resend that finds
+no connection is lost (inferred from the measurements). Reconnecting does not bring a resend
+forward (measured). So what happened during a gap longer than about 6 minutes never comes
+back as a notice; only a token that can read history recovers it. A watcher holding only the
+connection token gets "cannot write" from its token, and pays for it by being unable to
+recover what it missed.
+
+**How to apply:**
+- Deduplicate by `event_id`. `envelope_id` changes on every resend and is no key (measured).
+- Give the watcher a bot token that can read history besides the connection token. Get
+  "the watcher cannot write" by giving its code no posting path, not by splitting tokens
+  (the shape this product adopted).
+- On every reconnection, and when the process starts, read again through the Web API from
+  the last time alive. Keep the start of the range not yet covered apart from the last time
+  alive, and clear it only when a reading-again ran to the end. Do not use 6 minutes as a
+  threshold — the number and spacing of resends are Slack's to change; close it with "after
+  any break, always read again".
+- Advance the last time alive only when a frame (a notice, pong or greeting) is received
+  from the connection, never by a timer. Right after waking from sleep the process still
+  believes its connection is alive; writing the time by a timer pushes the sleep out of the
+  range read again. No frame comes from a dead connection, so advancing on receipt leaves the
+  time before the sleep (design reasoning; that Go timers and the monotonic clock stop during
+  macOS sleep is in config-and-io "Whether a time limit counts time asleep is decided by the
+  clock". A check across a real sleep has not been done yet).
+
+### With two Socket Mode connections of one app, each notice reaches only one, and not in posting order
+
+**Symptom:** In the same measurements, two connections of the same app were opened (the
+second `hello` greeting said `num_connections: 2`) and six replies were added in a row. They
+split three and three between the connections; no notice reached both. The second reply
+arrived before the first. Reconnecting right after stopping the process without the closing
+handshake gave `num_connections: 1`: the stopped connection was not counted. The greeting
+also carries `debug_info.approximate_connection_time` (18,060 s, about 5 hours, in this
+measurement).
+
+**Why:** Connections are treated as places to distribute notices to, not as copies to
+deliver each notice to (inferred from the measurements). Two watcher processes each see only
+part of the notices, and neither can see what it is missing.
+
+**How to apply:**
+- Run one watcher process per app. When `num_connections` in the greeting exceeds the
+  number of connections the process itself has open, report that another watcher is running.
+- While the process replaces its own connection (on the `disconnect` Slack asks for every
+  few hours, opening the new connection before closing the old one), it alone holds two.
+  Do not warn on 2 then (inferred from two connections of one app being counted as 2; the
+  value during a replacement itself was not measured).
+- Order by the post's `ts`; never rely on arrival order.
+
+### Slack notices are not one per event — a mention arrives twice, the bot's own posts arrive too, and 👍 arrives as `+1`
+
+**Symptom:** In the same measurements, a mention in a channel arrived as two notices,
+`message` and `app_mention` (same `ts`). The bot's own posts arrived as `message` with no
+`subtype`, carrying `bot_id` and `user`. A 👍 added under the name `thumbsup` arrived in
+`reaction_added` as `reaction: +1`, and with a skin tone as `+1::skin-tone-3`.
+
+**Why:** A post that matches several subscribed event types arrives once per type
+(inferred). What marks the bot's post is `bot_id`, not `subtype` (measured). A reaction
+arrives under Slack's canonical name, not the alias it was added with (measured). `+` does
+not fit an identifier type that allows only letters, digits and `.` `_` `:` `-`.
+
+**How to apply:**
+- Merge the two mention notices by channel and the post's `ts`. Whether the two carry the
+  same `event_id` was not recorded, so do not rely on `event_id` deduplication alone.
+- Drop your own posts by matching `bot_id` against your bot; do not decide by the presence
+  of `subtype`.
+- Compare reactions by canonical name (`+1`), and decide first whether to strip or keep the
+  skin-tone suffix (`::skin-tone-` followed by a number). If reaction names go into an
+  identifier type, make it accept `+` or settle a conversion rule first.
+
+### `action_token` for Slack's `assistant.search.context` comes only with mentions and DMs and expires in roughly 20–30 minutes — do not declare the silently ignored `channel_types`
+
+**Symptom:** In the same measurements, the `action_token` a bot needs to search
+(`payload.event.action_token`) came with mentions in a channel (on both `message` and
+`app_mention`) and with DMs to the bot. It did not come with a plain thread reply to the
+bot's post that had no mention — Slack's documentation says it comes with `message.groups`
+(a disagreement with the documentation as read). It worked about 10 and about 19 minutes
+after receipt and returned `invalid_action_token` at about 32 minutes; the documentation
+gives no lifetime. Search worked for an app with no `agent_view` configured. Passing
+`channel_types=private_channel` raised no error and silently returned public-channel
+results. A single result's `content` sometimes ran to thousands of characters.
+
+**Why:** The right to search is tied to an event in which a person addressed the bot
+(inferred from what was measured). An argument that is silently ignored looks to the caller
+as if its filter took effect (the same kind as "An upstream that silently ignores: validate
+every value you send, and do not declare an argument it ignores" in this document).
+
+**How to apply:**
+- Build search as work done right after receiving a mention or a DM; do not design search
+  that starts from a thread reply. Keep the token with the time it was received and treat it
+  as unusable after about 20 minutes (its lifetime is only known to lie between about 19 and
+  about 32 minutes).
+- Do not declare `channel_types` on the tool (a bot cannot search private channels).
+- Cap the size of results.
+- For search alone, `agent_view` need not be configured (measured).
+
+### A Slack Web API response's headers tell the token's scopes — `channel_not_found` does not tell "the bot is not in it" from "it does not exist"
+
+**Symptom:** In the same measurements, every Web API response, `auth.test` included, listed
+the token's scopes comma-separated in the `X-Oauth-Scopes` header, and the scopes the called
+method needs in `X-Accepted-Oauth-Scopes`. The connection token showed only
+`connections:write`. A bot token with read scopes only got `missing_scope` (`needed:
+chat:write:bot`) from `chat.postMessage`. `chat.postMessage` and `conversations.info` on a
+private channel the bot was not in returned `channel_not_found`, the same as for a channel
+that does not exist. A deleted app's bot token returned `account_inactive`, its connection
+token `invalid_auth`.
+
+**Why:** Scopes copied into a config file drift from the app when its settings change; the
+header is Slack's own answer. `channel_not_found` not separating the two cases reads as not
+revealing a private channel's existence to a non-member (inferred).
+
+**How to apply:**
+- Call `auth.test` once at startup and decide which tools to expose from `X-Oauth-Scopes`.
+  Do not show a tool the token has no scope for.
+- Do not answer `channel_not_found` as "the channel does not exist". Say "it does not exist,
+  or the bot has not been invited", with the next action (invite the bot).
+- A deleted app's tokens come back as `account_inactive` or `invalid_auth`. Return both as
+  work for a person; retrying never fixes them.
+
 ## Server implementation structure
 
 ### Build new Go MCP servers on the shared module — do not port a skeleton

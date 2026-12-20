@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-20 (Slack as a bot: Socket Mode, search and scopes, measured)
+
+From measurements on a real workspace before designing an MCP server that uses Slack as a bot, with a watcher for replies and reactions.
+
+- **mcp-server-design** (ja + en): Socket Mode resends an unacknowledged notice three times (about 3.5 s, 67 s, 6 min) and then drops it — deduplicate by `event_id` (not `envelope_id`), read again with a bot token on every reconnection (the connection token can neither read nor write), and advance "last alive" only on received frames
+- **mcp-server-design** (ja + en): two connections of one app each get only some notices, out of posting order — one watcher per app, warn on `num_connections` above your own, order by `ts`
+- **mcp-server-design** (ja + en): a mention arrives as `message` and `app_mention`, the bot's own posts arrive with `bot_id` and no `subtype`, 👍 arrives as `+1`
+- **mcp-server-design** (ja + en): `assistant.search.context`'s `action_token` came only with mentions and DMs (not plain thread replies, unlike the documentation), worked at 19 min and failed at 32 min, needs no `agent_view`; `channel_types=private_channel` is silently ignored
+- **mcp-server-design** (ja + en): read scopes from `X-Oauth-Scopes` on any response; `channel_not_found` also means "the bot is not in it"
+
 ## 2026-12-19 (defences against agents that run as the same OS user)
 
 From the design of a virtual-workforce platform.
