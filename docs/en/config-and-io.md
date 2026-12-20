@@ -871,6 +871,27 @@ Origin: found while testing a skill-digest walk in two agent runtimes (2026-11).
 - A file that can be swapped from outside (a record other processes also write, runbooks in the user's directory) is checked to be a regular file with `root.Lstat`, opened with `root.OpenFile`, and the opened file's `Stat` compared with `os.SameFile`. If they differ, it was swapped in between: refuse it.
 - Write two tests: one with a link that points inside the root, one that swaps the file between the `Lstat` and the open. A test with only a link pointing outside passes because `os.Root` refuses that by itself, and never sees this hole.
 
+### In a file appended one entry at a time, a last line without its newline was being written when the writer stopped — handle that line alone, and write the file again to end in a newline before appending
+
+**Symptom:** the watch of an MCP server that uses Slack as a bot (2026-12) appended notices not yet delivered to a JSON Lines queue file, one at a time with `fsync`. The first version set the whole file aside if any line did not read. The independent verification before release found that a stop in the middle of a write leaves a cut last line, and that this alone set aside every undelivered notice. After the fix, the second verification found that if the rewrite dropping the cut line fails, the file still ends in it; the next append joins onto it and makes a broken middle line, and the next start sets the whole file aside after all.
+
+**Why:** appending can break only the last line, and whether it ends in a newline tells it apart. A middle line that does not read is another kind of damage, and that one may cast doubt on the whole file. But appending while the cut line is still there turns a broken last line into a broken middle line, and the two can no longer be told apart (inference; the cut line, the failed rewrite and the failed append were each reproduced in tests).
+
+**How to apply:**
+- When reading, keep a last line without its newline if it reads and drop it if not. Either way, write the file again so it ends in a newline (temporary file, then rename).
+- When an append fails, cut the file back to its length before the append. When the cut-back or the rewrite fails, set a flag and write the whole file before the next append.
+- Append to the file before acknowledging to the sender. A dropped line was then never acknowledged, so the sender sends it again or a read-back finds it.
+
+### A number chosen again after setting aside a broken counter file is written at once — waiting until the number is next used loses it when the process stops without using it
+
+**Symptom:** the same watch kept the number of its notices in `seq.json`, written just before a number was given. When `seq.json` could not be read, a fix went on from the current time in milliseconds, past any number given before. The second independent verification found that the value lived only in memory and the unreadable `seq.json` had been set aside, so a stop before sending anything made the next start look like a first start with no `seq.json`, and the numbers went back. The test restarted only once.
+
+**Why:** setting a broken file aside also removes from the disk the fact that it was broken. Until the new value is written, the disk cannot be told apart from a first start (inference; reproduced with a test that restarts twice).
+
+**How to apply:**
+- Write a value chosen again after setting aside broken state at once, where it is set aside, not when it is next used.
+- Test it by starting from the broken file, stopping without doing anything, starting again, and then using a number. A test with one restart does not see the gap.
+
 ## OAuth
 
 ### Treat refresh-less tokens as non-expiring — never fabricate an expiry
