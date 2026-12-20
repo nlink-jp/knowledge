@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-20 (Slack as a bot: members and thread replies, measured)
+
+- **mcp-server-design** (ja + en): with a bot token, `conversations.members` answers for a public channel the bot is not in, and `is_member` is absent for DMs — check membership in `users.conversations` before returning members
+- **mcp-server-design** (ja + en): `conversations.replies` returns newest first without `oldest` and oldest first with it; the parent heads every page — read a thread that may be cut off without `oldest`
+
 ## 2026-12-20 (Slack as a bot: Socket Mode, search and scopes, measured)
 
 From measurements on a real workspace before designing an MCP server that uses Slack as a bot, with a watcher for replies and reactions.

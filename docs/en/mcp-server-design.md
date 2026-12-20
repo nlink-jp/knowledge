@@ -1337,6 +1337,45 @@ revealing a private channel's existence to a non-member (inferred).
 - A deleted app's tokens come back as `account_inactive` or `invalid_auth`. Return both as
   work for a person; retrying never fixes them.
 
+### Slack's `conversations.members` answers for a public channel the bot is not in — a tool that returns members checks first, in a listing, that the bot is in the conversation
+
+**Symptom:** before adding a tool that returns a conversation's members to an MCP server that
+uses Slack as a bot, we measured (2026-12, one internal app). With the bot token,
+`conversations.members` returned the member list of a public channel the bot was not in. For
+private channels and DMs it answered those the bot was in. `conversations.info`'s `is_member` was
+`false` for a public channel the bot was not in, `true` for a private channel it was in, and
+absent for DMs. For the DM with Slackbot, which `users.conversations` lists,
+`conversations.history` returned `channel_not_found` while `conversations.members` answered.
+
+**Why:** a public channel's members are treated as visible to anyone in the workspace
+(inference). With the scope (`channels:read`), whether the bot is in the channel is not asked. So
+a tool meant to return "the members of a conversation the bot is in" can read the whole
+workspace's directory unless it checks.
+
+**How to apply:**
+- Before returning members, check that the conversation is in `users.conversations` (the kinds
+  the bot may list), and refuse it otherwise. A kind the bot may not list cannot be checked, so
+  refuse it.
+- `is_member` is absent for DMs: do not decide membership with it.
+- Once a tool's scope is "conversations the bot is in", draw that line in the tool, not from
+  Slack's answer.
+
+### Slack's `conversations.replies` reverses its order with `oldest` — read without it when a thread may be cut off
+
+**Symptom:** in the same product, before building a search that also searches thread replies, we
+measured (2026-12). Without `oldest`, `conversations.replies` returned the newest replies first;
+with it, the oldest first. `limit` counted replies, and the parent came first on every page.
+
+**Why:** with a bound on calls or time, a thread may be cut off. Reading oldest first leaves the
+newest replies unread when that happens. Passing the start of the range as `oldest` is
+tempting, and the documentation does not say that it reverses the order.
+
+**How to apply:**
+- A thread whose parent is in the range has all its replies in the range: read it without
+  `oldest`.
+- The parent at the head of every page is neither matched nor counted as read.
+- Read threads with newer replies first (by the parent's `latest_reply`, newest first).
+
 ## Server implementation structure
 
 ### Build new Go MCP servers on the shared module — do not port a skeleton
