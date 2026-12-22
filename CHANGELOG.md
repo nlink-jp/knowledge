@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 (an XML feed whose charset is only in its declaration)
+
+From fixing a Shift_JIS feed that a fetch tool returned garbled.
+
+- **config-and-io** (ja + en): charset detection made for HTML does not read the XML declaration — for XML media types read its `encoding` after the BOM and the header, and stop at `?>`
+
 ## 2026-12-22 (a toolbar picker that vanished at the minimum width)
 
 From adding a period to a menu-bar app's analysis window.

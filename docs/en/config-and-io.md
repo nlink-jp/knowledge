@@ -257,6 +257,23 @@ check and the UTF-8 validity check, so the guess that keys on 8-bit bytes is nev
 - For the same reason, take an "all ASCII needs no conversion" shortcut only when the declared charset is
   ASCII-compatible (ISO-2022-JP and UTF-16 are not).
 
+### An XML feed may name its charset only in the XML declaration — charset detection made for HTML does not read it
+
+**Symptom:** a tool that chose the charset of a fetched body in the HTML library's order (BOM → header → `<meta>` →
+UTF-8 validity → windows-1252) returned an RSS feed garbled. The header was a bare `Content-Type: text/xml`, and only
+the body's `<?xml version="1.0" encoding="Shift_JIS" ?>` named the charset (measured, 2026-12, a Japanese government
+feed).
+
+**Why:** `DetermineEncoding` in Go's `golang.org/x/net/html/charset` looks for a `<meta>` and not for an XML
+declaration (read in its source). The body counts as undeclared, becomes windows-1252, and no error is raised.
+
+**How to apply:**
+- For XML media types (`text/xml`, `application/xml`, `+xml`), read the `encoding` of the XML declaration after the BOM
+  and the header (the precedence of RFC 7303). Do not stretch the `<meta>` rule over XML.
+- Cut the declaration at `?>` first, then walk its `name="value"` pairs. Searching for `encoding=`, or not stopping at
+  `?>`, takes an attribute of the root element for the declaration (nearly shipped while writing this very fix).
+- A declaration that could be read byte by byte but claims UTF-16 means UTF-8 (real UTF-16 could not be read that way).
+
 ### Go's `omitempty` drops an empty map too — to tell "not there for this kind" from "there but empty", use `omitzero`
 
 **Symptom:** A summary tool's report gained an item (a map) that only one kind of input has, tagged `omitempty` so the other kinds leave it out. For that kind with no records the map was empty, and the item vanished. In the same report, only an array item that always returns its rows stayed, so the shape was inconsistent. A reader takes the missing item for "this version of the tool has no such item". An independent pre-release review found it by running the tool against a state directory that did not exist (measured, 2026-11, Go 1.26).
