@@ -1600,8 +1600,9 @@ the closure — emit `AxisValueLabel` only when the value is in the set to show 
 2026-11, measured by writing an `NSHostingView` hosted in a window out as an image).
 Once thinned, a label wider than its column (about 9pt at 90 days) was truncated to one or two characters.
 `.fixedSize()` on the `Text` changed nothing; `AxisValueLabel(collisionResolution: .disabled)` together with a
-fixed `.frame(width:)` on the `Text` showed the whole label (both were changed at once, so which one mattered was
-not isolated). The rightmost label runs past the plot area and is cut, so the chart was given trailing padding.
+fixed `.frame(width:)` on the `Text` showed the whole label. Five variants drawn side by side later showed that
+`collisionResolution: .disabled` is what matters (macOS 27.3, 2026-12: alone, with a plain string, it shows the
+whole label; a fixed `.frame` alone leaves it cut). The rightmost label runs past the plot area and is cut, so the chart was given trailing padding.
 
 Confirmed in the same work: a `LinearGradient` given to a `BarMark` through `foregroundStyle` spans **that bar's
 own extent**, not the whole plot area (checked numerically: the colour at a bar's top matched the data of that
@@ -1612,7 +1613,8 @@ band (inferred).
 
 **How to apply:**
 - To thin the labels of a string axis, do not rely on `values:`; decide inside the closure what to emit.
-- Where columns get narrow, give labels a fixed width and leave padding for the label at the edge.
+- Where columns get narrow, set `collisionResolution: .disabled` and keep labels apart with your own thinning. If the
+  label at the edge is cut, leave padding for it.
 - Whether an axis setting took effect cannot be read from the code. **Render the screen at the largest column
   count and look at it.** This defect was invisible in the wide-column 7-day view, and every existing test passed.
 
@@ -1639,6 +1641,23 @@ shipping for months, and every test passed.
   screen is seen. After moving to a new SDK, capture the screens that hold charts in a real window and look.
 - After fixing a display defect in an app made by forking, grep the same place in the fork's source and its other
   forks, and capture those the same way.
+
+### A segmented Picker that does not fit the toolbar vanishes whole into "»" — re-measure the minimum width when adding a choice
+
+**What happened:** In a window with a 620pt minimum width, adding a fourth choice, "This month", to a toolbar
+`Picker` (`.segmented`) sent the picker and the refresh button beside it into "»", the overflow menu: the control
+that picks the period was gone from the screen. With three (7 / 30 / 90 days) it had fitted at 620pt. With four it
+was still hidden at 660pt and shown at 700pt (macOS 27.3, 2026-12, confirmed by capturing windows actually on screen).
+
+**Why:** Every segment was drawn as wide as the longest label. One long label adds not one segment's width but
+widens all the others too.
+
+**How to apply:**
+- When adding or renaming a choice, capture the window at its minimum width and look. A wide window hides the
+  problem, and every test passes.
+- Rendering the SwiftUI view alone does not include the toolbar. Put an `NSHostingController` in an `NSWindow` with
+  `sceneBridgingOptions = [.all]` and capture that window.
+- If it does not fit, raise the minimum width or shorten the longest label.
 
 ## Wails (Go + WebView)
 

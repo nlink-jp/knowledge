@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22 (a toolbar picker that vanished at the minimum width)
+
+From adding a period to a menu-bar app's analysis window.
+
+- **macos-gui** (ja + en): a segmented Picker that does not fit the toolbar goes whole into "»", and one long label widens every segment — re-measure the window's minimum width when adding a choice
+- **macos-gui** (ja + en): for labels cut to a narrow chart column, `collisionResolution: .disabled` alone is what matters, not the fixed frame (isolated)
+
 ## 2026-12-20 (Slack as a bot: members and thread replies, measured)
 
 - **mcp-server-design** (ja + en): with a bot token, `conversations.members` answers for a public channel the bot is not in, and `is_member` is absent for DMs — check membership in `users.conversations` before returning members
