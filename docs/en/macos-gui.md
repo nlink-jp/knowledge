@@ -375,6 +375,13 @@ closes nothing in that state. It is also why re-clicks in that state sometimes
   right columns, and a right-click. The popover's arrow overlaps the item's
   bottom rows at its centre; a click there is a click inside the panel (neither
   the monitor nor the action fires) — not a defect.
+- **If you do leave clicks on the item to its action, leave only left clicks.** By default the
+  action runs for a left click only, so leaving right clicks to it too means nobody closes the
+  panel and it stays open (seen on hardware; closing from the monitor for right clicks fixed
+  it). With an `NSPanel` using `.nonactivatingPanel`, a re-click after a click inside the panel
+  closed it every time this way — the missing action above did not show up (checked by hand,
+  tries not counted). That is no guarantee that it arrives: always try this cell when taking
+  this approach. (task-clock-gui, 2026-12, macOS 27.3.1)
 - **Remove the monitor in one place, and drop the reference there.**
   `NSEvent.removeMonitor` over-releases a monitor it is handed twice. The first
   version that synced the monitor from `popoverDidClose` **segfaulted when the

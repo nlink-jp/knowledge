@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 (a right click on the status item)
+
+From fixing a menu-bar panel that reopened when its icon was clicked again.
+
+- **macos-gui** (ja + en): when clicks on your own status item are left to its action, leave only left clicks — a right click runs no action and nothing closes the panel; on a non-activating `NSPanel` the re-click after a click inside did close
+
 ## 2026-12-22 (an XML feed whose charset is only in its declaration)
 
 From fixing a Shift_JIS feed that a fetch tool returned garbled.
