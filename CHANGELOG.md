@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (the builder's paths in a Swift release)
+
+From releasing a menu-bar app.
+
+- **release-engineering** (ja + en): a SwiftPM release build keeps the builder's absolute paths in its symbol table; `strip -S` before signing removes them, and `strings` does not show them
+
 ## 2026-12-23 (a right click on the status item)
 
 From fixing a menu-bar panel that reopened when its icon was clicked again.

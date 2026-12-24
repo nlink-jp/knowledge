@@ -174,6 +174,24 @@ inside the sealed bundle.
 - Linux tarballs have the same class of problem (`COPYFILE_DISABLE=1` and `--no-xattrs`; see build-and-packaging).
   CLI zips made with Info-ZIP `zip` had no `._` entries in all 8 sampled.
 
+### A SwiftPM release build keeps the builder's absolute paths — and `strings` does not show them
+
+**Symptom:** an executable built with `swift build -c release` held the absolute paths of its intermediates (`.o` files
+and others). The name of the home directory, that is the builder's account name, ends up in the shipped file. One app
+had `/Users/` in 47 places and 23 `OSO` lines in `nm -ap` (Swift 6.4.4, macOS 27.3.1, measured).
+
+**Why:** the linker writes where each `.o` was into the symbol table, for the debugger (the `OSO` lines, measured).
+Signing and notarization do not look at it. `strings -a` on the same file printed none of them, so it looked clean
+(measured).
+
+**How to apply:**
+- Run `strip -S` on a release executable after copying it into the `.app` and **before signing**. Afterwards both counts
+  were 0 and notarization passed (measured). Stripping after signing would change the content and break the signature
+  (inferred).
+- Check the shipped file itself, with `LC_ALL=C grep -a -c '/Users/' <executable>` or `nm -ap <executable> | grep OSO`.
+  Do not take zero hits from `strings` as evidence.
+- Keep the build from before `strip -S`: it is needed to read a crash report (inferred).
+
 ### Re-signing a dist/ binary kills daemons running from it
 
 **Symptom:** `make build` overwrote and re-signed `dist/<binary>`, and the
